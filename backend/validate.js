@@ -2,40 +2,62 @@
 // backend/validate.js — input validation for write routes
 //
 // Writes accept caller-supplied objects, so every field a caller may set is
-// listed explicitly here. Nothing iterates over req.body: that is what lets a
-// caller patch `id`, `created_at`, or a column added to the table later.
+// listed explicitly here. Nothing iterates over req.body.
 // =============================================================================
 
-const MAX = {
+// Longest a single string may be. Keyed by the name the error message uses,
+// which is why `tag` (one tag's characters) lives here and `tags` (how many
+// tags) does not.
+const MAX_CHARS = {
     title: 200,
     description: 5000,
     url: 2048,
     tag: 40,
-    tags: 20,
     name: 100,
     email: 254,
     message: 5000,
+    banner: 200,
+    tagline: 300,
+    greeting: 200,
+    summary: 5000,
+    status: 100,
+    cheek: 200,
+    resumeText: 10_000,
+    pdfUrl: 2048,
+    pdfDownloadUrl: 2048,
+    linkLabel: 40,
 }
 
-// Deliberately loose — the only goal is rejecting obvious junk, not policing
-// what a valid address looks like.
+// How many entries an array field may hold. A separate table from MAX_CHARS
+// because these count items, not characters: one capped `tags` array of 20
+// strings is a different limit from the 40 characters each string may be.
+const MAX_ITEMS = {
+    tags: 20,
+    links: 25,
+}
+
+// Rejects obvious junk; does not validate that the string is an email addr.
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
-function text(value, field, { required = false } = {}) {
+function textField(value, field, { required = false } = {}) {
     if (value === undefined || value === null) {
         return required ? { error: `${field} is required` } : { skip: true }
     }
     if (typeof value !== "string") return { error: `${field} must be a string` }
     const trimmed = value.trim()
     if (required && trimmed.length === 0) return { error: `${field} is required` }
-    if (trimmed.length > MAX[field]) {
-        return { error: `${field} must be ${MAX[field]} characters or fewer` }
+    // A field with no entry in MAX_CHARS would otherwise be silently uncapped:
+    // `length > undefined` is always false. Fail loudly instead, at the first
+    // request that touches the new field rather than never.
+    if (MAX_CHARS[field] === undefined) throw new Error(`no length limit defined for ${field}`)
+    if (trimmed.length > MAX_CHARS[field]) {
+        return { error: `${field} must be ${MAX_CHARS[field]} characters or fewer` }
     }
     return { value: trimmed }
 }
 
 function httpUrl(value, field) {
-    const t = text(value, field)
+    const t = textField(value, field)
     if (t.error || t.skip) return t
     if (t.value === "") return { value: null }
     let parsed
@@ -44,7 +66,7 @@ function httpUrl(value, field) {
     } catch {
         return { error: `${field} must be a valid URL` }
     }
-    // Reject javascript:, data: and friends. These values are rendered as
+    // Reject `javascript:`, `data:` and friends. These values are rendered as
     // links on the public site, so a stored `javascript:` URL would be an XSS
     // vector against visitors.
     if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
@@ -56,32 +78,133 @@ function httpUrl(value, field) {
 function tagList(value, field) {
     if (value === undefined || value === null) return { skip: true }
     if (!Array.isArray(value)) return { error: `${field} must be an array of strings` }
-    if (value.length > MAX.tags) {
-        return { error: `${field} must have ${MAX.tags} entries or fewer` }
+    if (value.length > MAX_ITEMS.tags) {
+        return { error: `${field} must have ${MAX_ITEMS.tags} entries or fewer` }
     }
     const out = []
     for (const entry of value) {
         if (typeof entry !== "string") return { error: `${field} must contain only strings` }
         const trimmed = entry.trim()
         if (trimmed.length === 0) continue
-        if (trimmed.length > MAX.tag) {
-            return { error: `each ${field} entry must be ${MAX.tag} characters or fewer` }
+        if (trimmed.length > MAX_CHARS.tag) {
+            return { error: `each ${field} entry must be ${MAX_CHARS.tag} characters or fewer` }
         }
         out.push(trimmed)
     }
     return { value: out }
 }
 
-// The only columns a caller may ever set on `projects`. `id` and `created_at`
-// are absent on purpose: the server assigns both.
+function booleanField(value, field) {
+    if (value === undefined || value === null) return { skip: true }
+    if (typeof value !== "boolean") return { error: `${field} must be a boolean` }
+    return { value }
+}
+
+/**
+ * Validate a nested object against its own field map. Used for the two jsonb
+ * columns on `profile`.
+ */
+function nestedObject(value, field, fields) {
+    if (value === undefined || value === null) return { skip: true }
+    if (typeof value !== "object" || Array.isArray(value)) {
+        return { error: `${field} must be an object` }
+    }
+    const unknown = Object.keys(value).filter(
+        (k) => !Object.prototype.hasOwnProperty.call(fields, k)
+    )
+    if (unknown.length > 0) {
+        return { error: `unknown field(s) in ${field}: ${unknown.join(", ")}` }
+    }
+    const out = {}
+    for (const [key, check] of Object.entries(fields)) {
+        const result = check(value[key])
+        if (result.error) return { error: result.error }
+        if (result.skip) continue
+        out[key] = result.value
+    }
+    return { value: out }
+}
+
+const RESUME_FIELDS = {
+    // Two separate URLs on purpose: one the browser opens inline and
+    // one that forces a download can be different objects in storage.
+    pdfUrl: (v) => httpUrl(v, "pdfUrl"),
+    pdfDownloadUrl: (v) => httpUrl(v, "pdfDownloadUrl"),
+    text: (v) => textField(v, "resumeText"),
+    viewAsText: (v) => booleanField(v, "viewAsText"),
+}
+
+function contactLink(value, index) {
+    const where = `contact.links[${index}]`
+    if (value === null || typeof value !== "object" || Array.isArray(value)) {
+        return { error: `${where} must be an object` }
+    }
+    const unknown = Object.keys(value).filter((k) => k !== "label" && k !== "url")
+    if (unknown.length > 0) {
+        return { error: `unknown field(s) in ${where}: ${unknown.join(", ")}` }
+    }
+    const label = textField(value.label, "linkLabel", { required: true })
+    if (label.error) return { error: `${where}: ${label.error}` }
+    const url = httpUrl(value.url, "url")
+    if (url.error) return { error: `${where}: ${url.error}` }
+    if (url.skip || url.value === null) return { error: `${where}: url is required` }
+    return { value: { label: label.value, url: url.value } }
+}
+
+function contactLinks(value) {
+    if (value === undefined || value === null) return { skip: true }
+    if (!Array.isArray(value)) return { error: "contact.links must be an array" }
+    if (value.length > MAX_ITEMS.links) {
+        return { error: `contact.links must have ${MAX_ITEMS.links} entries or fewer` }
+    }
+    const out = []
+    for (const [index, entry] of value.entries()) {
+        const result = contactLink(entry, index)
+        if (result.error) return result
+        out.push(result.value)
+    }
+    return { value: out }
+}
+
+const CONTACT_FIELDS = {
+    email: (v) => {
+        const t = textField(v, "email")
+        if (t.error || t.skip) return t
+        // Clears the address, rather than storing "" and rendering a `mailto:` 
+        // link to nowhere.
+        if (t.value === "") return { value: null }
+        if (!EMAIL.test(t.value)) return { error: "email must be a valid address" }
+        return { value: t.value }
+    },
+    links: contactLinks,
+}
+
+/**
+ * The only columns a caller (who/what has a valid key and sent the request) may 
+ * set on `profile`.
+ *
+ * `resume` and `contact` replace the stored object wholly.
+ */
+const PROFILE_FIELDS = {
+    banner: (v) => textField(v, "banner"),
+    tagline: (v) => textField(v, "tagline"),
+    greeting: (v) => textField(v, "greeting"),
+    summary: (v) => textField(v, "summary"),
+    status: (v) => textField(v, "status"),
+    cheek: (v) => textField(v, "cheek"),
+    resume: (v) => nestedObject(v, "resume", RESUME_FIELDS),
+    contact: (v) => nestedObject(v, "contact", CONTACT_FIELDS),
+}
+
+// `id` and `created_at` are assigned by the server.
 const PROJECT_FIELDS = {
-    title: (v, required) => text(v, "title", { required }),
-    description: (v) => text(v, "description"),
+    title: (v, required) => textField(v, "title", { required }),
+    description: (v) => textField(v, "description"),
     url: (v) => httpUrl(v, "url"),
     tags: (v) => tagList(v, "tags"),
 }
 
-function collect(body, fields, requiredFields) {
+function collectValidatedFields(body, fields, requiredFields) {
     if (body === null || typeof body !== "object" || Array.isArray(body)) {
         return { error: "request body must be a JSON object" }
     }
@@ -105,7 +228,7 @@ function collect(body, fields, requiredFields) {
 
 /** Validate a project create. Returns { values } or { error }. */
 export function validateProjectCreate(body) {
-    const result = collect(body, PROJECT_FIELDS, ["title"])
+    const result = collectValidatedFields(body, PROJECT_FIELDS, ["title"])
     if (result.error) return result
     if (result.values.title === undefined) return { error: "title is required" }
     return result
@@ -113,7 +236,7 @@ export function validateProjectCreate(body) {
 
 /** Validate a project patch: any subset of the writable fields, but not none. */
 export function validateProjectPatch(body) {
-    const result = collect(body, PROJECT_FIELDS, [])
+    const result = collectValidatedFields(body, PROJECT_FIELDS, [])
     if (result.error) return result
     if (Object.keys(result.values).length === 0) {
         return { error: "no writable fields supplied" }
@@ -134,29 +257,49 @@ export function validateContact(body) {
         return { spam: true }
     }
 
-    const name = text(body.name, "name", { required: true })
+    const name = textField(body.name, "name", { required: true })
     if (name.error) return { error: name.error }
-    const email = text(body.email, "email", { required: true })
+    const email = textField(body.email, "email", { required: true })
     if (email.error) return { error: email.error }
     if (!EMAIL.test(email.value)) return { error: "email must be a valid address" }
-    const message = text(body.message, "message", { required: true })
+    const message = textField(body.message, "message", { required: true })
     if (message.error) return { error: message.error }
 
     return { values: { name: name.value, email: email.value, message: message.value } }
 }
 
 /**
+ * Validate a patch of the `/profile` content: any subset of the writable fields,
+ * but not none. At the time of this writing there is no create — migration 005
+ * seeds the single row, making every write an update.
+ */
+export function validateProfilePatch(body) {
+    const result = collectValidatedFields(body, PROFILE_FIELDS, [])
+    if (result.error) return result
+    if (Object.keys(result.values).length === 0) {
+        return { error: "no writable fields supplied" }
+    }
+    return result
+}
+
+/**
  * Build a parameterised UPDATE from validated values. Column names come from
  * PROJECT_FIELDS keys, never from caller input, so this cannot be injected
  * through a field name; the values are bound as positional placeholders.
+ *
+ * `setToNow` names a column to set to now() alongside the caller's values — the
+ * server-owned timestamp on `profile`. `returning` replaces the default `*` with
+ * an explicit column list. Both are column names from this module, never from
+ * input, and `setToNow` adds no parameter, so placeholder numbering is unchanged.
  */
-export function buildUpdate(table, values, idColumn, id) {
+export function buildUpdateStatement(table, values, idColumn, id, { setToNow, returning = "*" } = {}) {
     const columns = Object.keys(values)
     const assignments = columns.map((col, i) => `${col} = $${i + 1}`)
+    if (setToNow) assignments.push(`${setToNow} = now()`)
     const params = [...columns.map((col) => values[col]), id]
     return {
-        text: `UPDATE ${table} SET ${assignments.join(", ")} ` +
-            `WHERE ${idColumn} = $${params.length} RETURNING *`,
+        sql: `UPDATE ${table} SET ${assignments.join(", ")} ` +
+            `WHERE ${idColumn} = $${params.length} RETURNING ${returning}`,
         params,
     }
 }

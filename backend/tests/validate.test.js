@@ -6,7 +6,8 @@ import {
     validateProjectCreate,
     validateProjectPatch,
     validateContact,
-    buildUpdate,
+    validateProfilePatch,
+    buildUpdateStatement,
 } from '../validate.js'
 
 test('a create keeps only whitelisted fields', () => {
@@ -90,8 +91,126 @@ test('a filled honeypot field marks the submission as spam', () => {
     assert.ok(validateContact({ name: 'A', email: 'a@b.co', message: 'hi', website: '' }).values)
 })
 
-test('buildUpdate parameterises values and takes columns from code only', () => {
-    const { text, params } = buildUpdate('projects', { title: 'T', url: null }, 'id', 'abc')
-    assert.equal(text, 'UPDATE projects SET title = $1, url = $2 WHERE id = $3 RETURNING *')
+test('buildUpdateStatement parameterises values and takes columns from code only', () => {
+    const { sql, params } = buildUpdateStatement('projects', { title: 'T', url: null }, 'id', 'abc')
+    assert.equal(sql, 'UPDATE projects SET title = $1, url = $2 WHERE id = $3 RETURNING *')
     assert.deepEqual(params, ['T', null, 'abc'])
+})
+
+test('buildUpdateStatement sets a timestamp without shifting placeholder numbers', () => {
+    // The regression this guards: `setToNow` appending an assignment made it
+    // tempting to derive the id placeholder from assignments.length, which
+    // would then point at $3 while the id is still bound to $2.
+    const { sql, params } = buildUpdateStatement(
+        'portfolio.profile', { tagline: 'T' }, 'id', 'profile',
+        { setToNow: 'updated_at', returning: 'tagline, updated_at' }
+    )
+    assert.equal(
+        sql,
+        'UPDATE portfolio.profile SET tagline = $1, updated_at = now() ' +
+        "WHERE id = $2 RETURNING tagline, updated_at"
+    )
+    assert.deepEqual(params, ['T', 'profile'])
+})
+
+// ---------------------------------------------------------------------------
+// /profile content (issue #74)
+// ---------------------------------------------------------------------------
+
+test('a profile patch keeps whitelisted scalars and trims them', () => {
+    assert.deepEqual(
+        validateProfilePatch({ tagline: '  Full-stack  ', status: 'Online & sleepy' }).values,
+        { tagline: 'Full-stack', status: 'Online & sleepy' }
+    )
+    assert.match(validateProfilePatch({}).error, /no writable fields/)
+})
+
+test('a profile patch cannot set the server-owned timestamp or the row id', () => {
+    // lastUpdated is in issue #74's request body, deliberately not honoured:
+    // a caller that could set it could claim the page was refreshed when it
+    // was not, which is the only thing the field tells a visitor.
+    assert.match(validateProfilePatch({ lastUpdated: '2026-01-01' }).error, /unknown field/)
+    assert.match(validateProfilePatch({ id: 'other' }).error, /unknown field/)
+    assert.match(validateProfilePatch({ updated_at: 'now' }).error, /unknown field/)
+})
+
+test('a typo inside a nested object is an error, not a silently dropped key', () => {
+    assert.match(
+        validateProfilePatch({ resume: { viewAsTxt: true } }).error,
+        /unknown field\(s\) in resume: viewAsTxt/
+    )
+    assert.match(
+        validateProfilePatch({ contact: { emial: 'a@b.co' } }).error,
+        /unknown field\(s\) in contact: emial/
+    )
+})
+
+test('resume validates its own field types and URLs', () => {
+    assert.deepEqual(
+        validateProfilePatch({
+            resume: { viewAsText: true, pdfUrl: 'https://x.test/r.pdf', text: ' hi ' },
+        }).values.resume,
+        { pdfUrl: 'https://x.test/r.pdf', text: 'hi', viewAsText: true }
+    )
+    assert.match(validateProfilePatch({ resume: { viewAsText: 'yes' } }).error, /must be a boolean/)
+    // eslint-disable-next-line no-script-url
+    assert.match(
+        validateProfilePatch({ resume: { pdfUrl: 'javascript:alert(1)' } }).error,
+        /http\(s\) URL/
+    )
+    assert.match(validateProfilePatch({ resume: [] }).error, /must be an object/)
+})
+
+test('contact links are labelled, http(s)-only and capped', () => {
+    assert.deepEqual(
+        validateProfilePatch({
+            contact: { email: 'a@b.co', links: [{ label: 'GitHub', url: 'https://gh.test/h' }] },
+        }).values.contact,
+        { email: 'a@b.co', links: [{ label: 'GitHub', url: 'https://gh.test/h' }] }
+    )
+    // A stored javascript: URL would render as a link on the public site.
+    assert.match(
+        // eslint-disable-next-line no-script-url
+        validateProfilePatch({ contact: { links: [{ label: 'x', url: 'javascript:alert(1)' }] } }).error,
+        /contact\.links\[0\].*http\(s\) URL/
+    )
+    assert.match(
+        validateProfilePatch({ contact: { links: [{ url: 'https://x.test' }] } }).error,
+        /contact\.links\[0\].*linkLabel is required/
+    )
+    assert.match(
+        validateProfilePatch({ contact: { links: [{ label: 'x' }] } }).error,
+        /contact\.links\[0\].*url is required/
+    )
+    assert.match(
+        validateProfilePatch({
+            contact: { links: Array.from({ length: 26 }, () => ({ label: 'x', url: 'https://x.test' })) },
+        }).error,
+        /25 entries or fewer/
+    )
+    assert.match(validateProfilePatch({ contact: { links: {} } }).error, /must be an array/)
+})
+
+test('an empty contact email clears the address rather than storing ""', () => {
+    assert.deepEqual(validateProfilePatch({ contact: { email: '  ' } }).values.contact, { email: null })
+    assert.match(validateProfilePatch({ contact: { email: 'nope' } }).error, /valid address/)
+})
+
+test('a nested object replaces the stored one wholesale', () => {
+    // Documented PATCH semantics: not a deep merge. Deep-merging would leave
+    // a caller no way to remove a key.
+    assert.deepEqual(validateProfilePatch({ resume: {} }).values, { resume: {} })
+})
+
+test('each main scalar has a length limit', () => {
+    for (const [field, limit] of [
+        ['banner', 200], ['tagline', 300], ['greeting', 200],
+        ['summary', 5000], ['status', 100], ['cheek', 200],
+    ]) {
+        assert.ok(validateProfilePatch({ [field]: 'x'.repeat(limit) }).values, `${field} at limit`)
+        assert.match(
+            validateProfilePatch({ [field]: 'x'.repeat(limit + 1) }).error,
+            new RegExp(`${field} must be ${limit} characters or fewer`)
+        )
+    }
 })

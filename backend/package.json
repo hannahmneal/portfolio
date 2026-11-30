@@ -4,7 +4,7 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "test": "NODE_ENV=test API_KEYS=test-writer:write:wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww,test-reader:read:rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr node --experimental-vm-modules --test tests/*.test.js",
+    "test": "NODE_ENV=test RATE_LIMIT_MAX=100000 CONTACT_RATE_LIMIT_MAX=100000 API_KEYS=test-writer:write:wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww,test-reader:read:rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr node --experimental-vm-modules --test tests/*.test.js",
     "start": "node server.js",
     "migrate": "node migrate.js",
     "migrate:dry": "node migrate.js --dry-run",
