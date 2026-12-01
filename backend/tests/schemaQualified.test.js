@@ -1,8 +1,8 @@
 import test from "node:test"
 import assert from "node:assert/strict"
-import { readFileSync } from "node:fs"
+import { readFileSync, readdirSync } from "node:fs"
 import { fileURLToPath } from "node:url"
-import { dirname, join } from "node:path"
+import { dirname, join, relative } from "node:path"
 
 // Guards the production outage of 2026-11-18.
 //
@@ -12,28 +12,53 @@ import { dirname, join } from "node:path"
 //
 //   unsupported startup parameter in options: search_path
 //
-// Every query failed at connect time in production while passing locally,
-// where the connection is direct. The fix was to name the schema in the SQL.
-// This test fails if an unqualified table name creeps back in, because the
-// symptom appears only against a pooled connection — which is to say, only in
-// production.
+// Every query failed at connect time in production while passing locally. The
+// fix was to name the schema in the SQL. This test fails if an unqualified table 
+// name creeps back in, because the symptom appears only against a pooled connection,
+// i.e., only in production.
 
 const here = dirname(fileURLToPath(import.meta.url))
-const FILES = ["server.js", "validate.js"]
+const ROOT = join(here, "..")
+
+// Discovered rather than listed. This was `["server.js", "validate.js"]`, which
+// covered every file that held SQL at the time — so moving the queries into
+// models/ would have left the guard passing while scanning nothing that
+// mattered. A list has to be updated by whoever adds the next file, and the
+// cost of forgetting is an outage that only reproduces in production.
+const SKIP = new Set(["node_modules", "tests", "migrations", "scripts", ".git"])
+
+function sourceFiles(dir = ROOT) {
+    return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+        if (SKIP.has(entry.name)) return []
+        const full = join(dir, entry.name)
+        if (entry.isDirectory()) return sourceFiles(full)
+        return entry.name.endsWith(".js") ? [relative(ROOT, full)] : []
+    })
+}
+
+const FILES = sourceFiles()
 
 // Captures the identifier after a clause that introduces a table.
 const TABLE_REF = /\b(?:FROM|INTO|JOIN|UPDATE)\s+([A-Za-z_$][\w.${}]*)/g
 
 // Comments are prose, and prose contains sentences like "build an UPDATE from
-// validated values" that read as SQL to the pattern above. Strip them first so
-// the scan sees only code.
+// validated values" that read as SQL to the pattern above. Strip them first.
 function stripComments(source) {
     return source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "")
 }
 
+test("the scan actually found the files that hold SQL", () => {
+    // A discovered list can silently become empty — a renamed directory, a
+    // broadened SKIP — and an empty list makes every assertion below vacuous.
+    assert.ok(FILES.length >= 4, `only found ${FILES.length} source files`)
+    for (const expected of ["server.js", "validate.js", join("models", "profile.js")]) {
+        assert.ok(FILES.includes(expected), `${expected} was not scanned`)
+    }
+})
+
 test("every table reference in app SQL names its schema", () => {
     for (const file of FILES) {
-        const source = stripComments(readFileSync(join(here, "..", file), "utf8"))
+        const source = stripComments(readFileSync(join(ROOT, file), "utf8"))
         for (const [match, identifier] of source.matchAll(TABLE_REF)) {
             // `UPDATE ${table}` in buildUpdate is a placeholder; the value
             // comes from the caller, which this same scan checks in server.js.
@@ -47,9 +72,33 @@ test("every table reference in app SQL names its schema", () => {
     }
 })
 
-test("buildUpdate is called with a qualified table name", () => {
-    const source = readFileSync(join(here, "..", "server.js"), "utf8")
-    for (const [, arg] of source.matchAll(/buildUpdate\(\s*"([^"]+)"/g)) {
-        assert.ok(arg.startsWith("portfolio."), `buildUpdate("${arg}") is not qualified`)
+test("buildUpdateStatement is called with a qualified table name", () => {
+    for (const file of FILES) {
+        const source = readFileSync(join(ROOT, file), "utf8")
+        for (const [, arg] of source.matchAll(/buildUpdateStatement\(\s*"([^"]+)"/g)) {
+            assert.ok(
+                arg.startsWith("portfolio."),
+                `${file}: buildUpdateStatement("${arg}") is not qualified`
+            )
+        }
     }
+})
+
+test("every table name a model interpolates into SQL is qualified", () => {
+    // The scan above skips `FROM ${TABLE}` because it cannot see the value, and
+    // the models reach their tables exactly that way — so without this, moving
+    // the SQL out of server.js would have made an unqualified table name
+    // invisible to every test here.
+    let checked = 0
+    for (const file of FILES) {
+        const source = stripComments(readFileSync(join(ROOT, file), "utf8"))
+        for (const [, name, value] of source.matchAll(/const\s+([A-Z_]*TABLE)\s*=\s*"([^"]+)"/g)) {
+            checked++
+            assert.ok(
+                value.startsWith("portfolio."),
+                `${file}: ${name} = "${value}" is not schema-qualified`
+            )
+        }
+    }
+    assert.ok(checked >= 3, `expected to check several table constants, saw ${checked}`)
 })

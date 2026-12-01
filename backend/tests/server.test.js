@@ -1,9 +1,9 @@
 // Route-level auth tests.
 //
 // server.js calls requireApiKey() at module load, which throws if API_KEYS is
-// unset — the same fail-closed path that runs in production. ESM imports are
-// hoisted above any statement here, so the test keys cannot be assigned in this
-// file; they are set in the `test` script in package.json instead.
+// unset. ESM imports are hoisted above any statement here, so the test keys
+// cannot be assigned in this file; they are set in the `test` script in
+// package.json instead.
 //
 // These tests deliberately never reach a successful database write: they assert
 // the gate, the scope and the validation, all of which answer before any query
@@ -97,6 +97,7 @@ for (const [method, path] of [
     ['post', `${BASE}/projects`],
     ['patch', `${BASE}/projects/01KT2XWJ9G63F5JVNXQFEECYJJ`],
     ['post', `${BASE}/contact`],
+    ['patch', `${BASE}/profile`],
 ]) {
     test(`a read-scoped key cannot ${method.toUpperCase()} ${path}`, async () => {
         const res = await request(app)[method](path)
@@ -165,4 +166,68 @@ test('an oversized body is rejected', async () => {
     const res = await asWriter('post', `${BASE}/projects`)
         .send({ title: 'x', description: 'y'.repeat(20_000) })
     assert.equal(res.status, 413)
+})
+
+test('a valid key sending bad bodies is not locked out as a credential guesser', async () => {
+    // The auth-attempt limiter allows 20 failures per 15 minutes and is NOT
+    // raised in the test environment, so 25 rejected-but-authenticated writes
+    // prove that validation errors do not spend from that budget. They used
+    // to: `skipSuccessfulRequests` treats every response >= 400 as a failure,
+    // so a frontend sending a malformed body in a loop locked the real key out
+    // of the entire API. This test fails with a 429 if that returns.
+    for (let i = 0; i < 25; i++) {
+        const res = await asWriter('patch', `${BASE}/projects/abc`).send({})
+        assert.equal(res.status, 400, `request ${i + 1} should still be a validation error`)
+    }
+})
+
+// ---------------------------------------------------------------------------
+// /profile (issue #74). As above, these stop before any query runs — there is no
+// test database in CI, so the success shape of GET/PATCH is not covered here.
+// ---------------------------------------------------------------------------
+
+test('GET profile without a key is rejected', async () => {
+    const res = await request(app).get(`${BASE}/profile`)
+    assert.equal(res.status, 401)
+})
+
+test('a read-scoped key may read profile', async () => {
+    const res = await request(app)
+        .get(`${BASE}/profile`)
+        .set('Authorization', `Bearer ${READ_KEY}`)
+    // Past auth and into the (absent) database.
+    assert.notEqual(res.status, 401)
+    assert.notEqual(res.status, 403)
+})
+
+test('profile has no create route: the row is seeded by migration', async () => {
+    const res = await asWriter('post', `${BASE}/profile`).send({ tagline: 'x' })
+    assert.equal(res.status, 404)
+})
+
+test('PATCH profile rejects an empty body', async () => {
+    const res = await asWriter('patch', `${BASE}/profile`).send({})
+    assert.equal(res.status, 400)
+    assert.match(res.body.error, /no writable fields/)
+})
+
+test('PATCH profile rejects the server-owned timestamp', async () => {
+    const res = await asWriter('patch', `${BASE}/profile`)
+        .send({ tagline: 'x', lastUpdated: '2099-01-01' })
+    assert.equal(res.status, 400)
+    assert.match(res.body.error, /unknown field/)
+})
+
+test('PATCH profile rejects a javascript: resume url', async () => {
+    const res = await asWriter('patch', `${BASE}/profile`)
+        // eslint-disable-next-line no-script-url
+        .send({ resume: { pdfDownloadUrl: 'javascript:alert(1)' } })
+    assert.equal(res.status, 400)
+    assert.match(res.body.error, /http\(s\) URL/)
+})
+
+test('PATCH profile rejects a bad nested key before touching the database', async () => {
+    const res = await asWriter('patch', `${BASE}/profile`).send({ contact: { linkz: [] } })
+    assert.equal(res.status, 400)
+    assert.match(res.body.error, /unknown field\(s\) in contact/)
 })

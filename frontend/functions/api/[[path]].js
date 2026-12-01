@@ -11,9 +11,9 @@
 //     → this Function (runs on Cloudflare's edge, holds API_KEY as a secret)
 //     → https://api.redqueen.run/portfolio/projects  with Authorization: Bearer …
 //
-// Note the asymmetry: the site-side path keeps its /api/ prefix (on
-// redqueen.run it distinguishes data from pages), while the API drops it —
-// the `api.` subdomain (e.g., `api.re...`) already says it.
+// Note: the site-side path keeps its /api/ prefix (on redqueen.run it distinguishes
+// data from pages), while the API drops it — the `api.` subdomain (e.g., `api.re...`)
+// already says it.
 //
 // The key never leaves the server side, and because the call is same-origin
 // there is no CORS involved at all — which is why the API itself keeps CORS
@@ -38,18 +38,19 @@
 //
 // Only routes that exist on the API are listed. An entry for a route that
 // hasn't been built yet is public surface bought for nothing — add
-// "portfolio/main", "portfolio/now", "portfolio/techstack" and
+// "portfolio/now", "portfolio/techstack" and
 // "portfolio/guestbook" here as each one ships, not in advance.
 //
-// Deliberately absent, and to stay that way: POST/PATCH on portfolio/projects
-// and the other content routes (these edit the site — run them against the API
-// directly with a write-scoped key), DELETE anything, and portfolio/users.
+// Deliberately absent: POST/PATCH on portfolio/projects and other content routes 
+// (these edit the site — run them against the API directly with a write-scoped key),
+// DELETE, and portfolio/users.
 //
 // Adding a line here publishes that endpoint, and its response bodies, to
 // anyone on the internet. The key this function holds is read-scoped, so the
 // API refuses writes regardless.
 const ALLOWED = {
     "portfolio/projects": ["GET"],
+    "portfolio/profile": ["GET"],
     "portfolio/contact": ["POST"],
 }
 
