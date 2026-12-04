@@ -35,8 +35,10 @@ const buildCustom = (mode, styles) => ({
     borderBottom: styles.bannerBorder,
     paddingY: 6,
     fontSize: 13,
-    // One full loop of two copies of the marquee
-    duration: '20s',
+    // Scroll speed in pixels per second (pps). The component derives the animation
+    // duration from this + the measured strip width, so a long banner
+    // message scrolls at the same rate as a short one.
+    speed: 60,
   },
   button: {
     bg: styles.buttonBg,
