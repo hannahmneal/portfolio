@@ -7,6 +7,7 @@ import {
     validateProjectPatch,
     validateContact,
     validateProfilePatch,
+    validateSitePatch,
     buildUpdateStatement,
 } from '../validate.js'
 
@@ -119,8 +120,8 @@ test('buildUpdateStatement sets a timestamp without shifting placeholder numbers
 
 test('a profile patch keeps whitelisted scalars and trims them', () => {
     assert.deepEqual(
-        validateProfilePatch({ tagline: '  Full-stack  ', status: 'Online & sleepy' }).values,
-        { tagline: 'Full-stack', status: 'Online & sleepy' }
+        validateProfilePatch({ tagline: '  Full-stack  ', greeting: '  Hi  ' }).values,
+        { tagline: 'Full-stack', greeting: 'Hi' }
     )
     assert.match(validateProfilePatch({}).error, /no writable fields/)
 })
@@ -205,7 +206,7 @@ test('a nested object replaces the stored one wholesale', () => {
 test('each main scalar has a length limit', () => {
     for (const [field, limit] of [
         ['banner', 200], ['tagline', 300], ['greeting', 200],
-        ['summary', 5000], ['status', 100], ['cheek', 200],
+        ['summary', 5000],
     ]) {
         assert.ok(validateProfilePatch({ [field]: 'x'.repeat(limit) }).values, `${field} at limit`)
         assert.match(
@@ -213,4 +214,37 @@ test('each main scalar has a length limit', () => {
             new RegExp(`${field} must be ${limit} characters or fewer`)
         )
     }
+})
+
+// ---------------------------------------------------------------------------
+// /site content (migration 006). `status` and `cheek` are validated here now,
+// not as part of a profile patch.
+// ---------------------------------------------------------------------------
+
+test('a site patch keeps whitelisted scalars and trims them', () => {
+    assert.deepEqual(
+        validateSitePatch({ status: '  Online & sleepy  ' }).values,
+        { status: 'Online & sleepy' }
+    )
+    assert.match(validateSitePatch({}).error, /no writable fields/)
+})
+
+test('a site patch cannot set the server-owned timestamp or the row id', () => {
+    for (const body of [{ lastUpdated: '2099-01-01' }, { updated_at: 'now' }, { id: 'other' }]) {
+        assert.match(validateSitePatch(body).error, /unknown field/)
+    }
+})
+
+test('each site scalar has a length limit', () => {
+    for (const [field, limit] of [['status', 100], ['cheek', 200]]) {
+        assert.ok(validateSitePatch({ [field]: 'x'.repeat(limit) }).values, `${field} at limit`)
+        assert.match(
+            validateSitePatch({ [field]: 'x'.repeat(limit + 1) }).error,
+            new RegExp(`${field} must be ${limit} characters or fewer`)
+        )
+    }
+})
+
+test('a site patch rejects profile fields', () => {
+    assert.match(validateSitePatch({ tagline: 'x' }).error, /unknown field/)
 })

@@ -9,6 +9,7 @@ import express from "express"
 
 import { listProjects, createProject, updateProject } from "./controllers/projects.js"
 import { getProfile, patchProfile } from "./controllers/profile.js"
+import { getSite, patchSite } from "./controllers/site.js"
 import { submitContact } from "./controllers/contact.js"
 
 export function createApiRouter({ contactLimiter }) {
@@ -35,6 +36,12 @@ export function createApiRouter({ contactLimiter }) {
     // -----------------------------------------------------------------------
     api.get("/profile", getProfile)
     api.patch("/profile", patchProfile)
+
+    // -----------------------------------------------------------------------
+    // 🖼️ Site — the content the footer renders.
+    // -----------------------------------------------------------------------
+    api.get("/site", getSite)
+    api.patch("/site", patchSite)
 
     // -----------------------------------------------------------------------
     // Contact form — write a message to the database.

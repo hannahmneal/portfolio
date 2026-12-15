@@ -1,6 +1,10 @@
+import { useEffect, useState } from 'react'
 import { Box } from '@mui/material'
 import { useTheme } from '@mui/material/styles'
 import { NavLink } from 'react-router'
+import { getSite } from '../servers/portfolioApi'
+
+// TODO: Make the copyright in the footer programmatic
 
 // 👇🏻 "Back to top" is a plain anchor to the #top target, not a route.
 const FOOTER_LINKS = [
@@ -12,10 +16,42 @@ const FOOTER_LINKS = [
 ]
 
 const VISITOR_COUNT = '001337'
-const LAST_UPDATED = '2026'
+const FALLBACK_STATUS = 'online & sleepy'
+const FALLBACK_LAST_UPDATED = '2026'
+const FALLBACK_CHEEK = 'Made with 🥐, ☕️, 🎧, and ❤️.'
+
+// `lastUpdated` arrives as an ISO instant (the API decides the format, not
+// JSON.stringify). The pane has room for a year, which is also all the
+// precision "last updated" is honest about.
+const formatLastUpdated = (iso) => {
+    const year = new Date(iso).getFullYear()
+    return Number.isNaN(year) ? FALLBACK_LAST_UPDATED : String(year)
+}
 
 export default function Footer() {
   const theme = useTheme()
+
+  // The footer is mounted once by the layout, not per route, so this is one
+  // fetch per visit rather than one per navigation.
+  const [site, setSite] = useState(null)
+
+  useEffect(() => {
+    let active = true
+    getSite()
+      .then((data) => {
+        if (active) setSite(data)
+      })
+      .catch((err) => console.error('Footer: site fetch failed', err))
+    return () => {
+      active = false
+    }
+  }, [])
+
+  const status = site?.status ?? FALLBACK_STATUS
+  const lastUpdated = site?.lastUpdated
+    ? formatLastUpdated(site.lastUpdated)
+    : FALLBACK_LAST_UPDATED
+  const cheek = site?.cheek ?? FALLBACK_CHEEK
   const { footer, hoverInvert } = theme.custom
   const accent = theme.palette.primary.main
   const text = theme.palette.text.primary
@@ -160,11 +196,11 @@ export default function Footer() {
                 animation: 'pc-blink 1s steps(1) infinite',
               }}
             />
-            Status: online & sleepy
+            Status: {status}
           </Box>
 
           <Box component="span" sx={paneSx}>
-            Last updated: {LAST_UPDATED}
+            Last updated: {lastUpdated}
           </Box>
 
           <Box component="span" sx={paneSx}>
@@ -220,7 +256,7 @@ export default function Footer() {
           </Box>
 
           <Box component="span" sx={{ ...paneSx, flex: '1 1 200px' }}>
-            Made with 🥐, ☕️, 🎧, and ❤️.
+            {cheek}
           </Box>
         </Box>
       </Box>

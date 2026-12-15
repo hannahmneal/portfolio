@@ -1,6 +1,5 @@
 import { Box } from '@mui/material'
 import { useTheme } from '@mui/material/styles'
-import Box from '@mui/material/Box';
 import { Window } from "../components/Window"
 import BouncingH from "../components/Icons/BouncingH"
 import { useState, useEffect } from 'react';

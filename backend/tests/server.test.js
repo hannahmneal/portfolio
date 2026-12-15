@@ -98,6 +98,7 @@ for (const [method, path] of [
     ['patch', `${BASE}/projects/01KT2XWJ9G63F5JVNXQFEECYJJ`],
     ['post', `${BASE}/contact`],
     ['patch', `${BASE}/profile`],
+    ['patch', `${BASE}/site`],
 ]) {
     test(`a read-scoped key cannot ${method.toUpperCase()} ${path}`, async () => {
         const res = await request(app)[method](path)
@@ -230,4 +231,49 @@ test('PATCH profile rejects a bad nested key before touching the database', asyn
     const res = await asWriter('patch', `${BASE}/profile`).send({ contact: { linkz: [] } })
     assert.equal(res.status, 400)
     assert.match(res.body.error, /unknown field\(s\) in contact/)
+})
+
+// ---------------------------------------------------------------------------
+// /site — the footer's content. Same caveat as /profile: these stop before any
+// query runs, so the success shape of GET/PATCH is not covered here.
+// ---------------------------------------------------------------------------
+
+test('GET site without a key is rejected', async () => {
+    const res = await request(app).get(`${BASE}/site`)
+    assert.equal(res.status, 401)
+})
+
+test('a read-scoped key may read site', async () => {
+    const res = await request(app)
+        .get(`${BASE}/site`)
+        .set('Authorization', `Bearer ${READ_KEY}`)
+    // Past auth and into the (absent) database.
+    assert.notEqual(res.status, 401)
+    assert.notEqual(res.status, 403)
+})
+
+test('site has no create route: the row is seeded by migration', async () => {
+    const res = await asWriter('post', `${BASE}/site`).send({ status: 'x' })
+    assert.equal(res.status, 404)
+})
+
+test('PATCH site rejects an empty body', async () => {
+    const res = await asWriter('patch', `${BASE}/site`).send({})
+    assert.equal(res.status, 400)
+    assert.match(res.body.error, /no writable fields/)
+})
+
+test('PATCH site rejects the server-owned timestamp', async () => {
+    const res = await asWriter('patch', `${BASE}/site`)
+        .send({ status: 'online', lastUpdated: '2099-01-01' })
+    assert.equal(res.status, 400)
+    assert.match(res.body.error, /unknown field/)
+})
+
+test('status and cheek moved off profile and are no longer writable there', async () => {
+    for (const field of ['status', 'cheek']) {
+        const res = await asWriter('patch', `${BASE}/profile`).send({ [field]: 'x' })
+        assert.equal(res.status, 400, `${field} should no longer be a profile field`)
+        assert.match(res.body.error, /unknown field/)
+    }
 })

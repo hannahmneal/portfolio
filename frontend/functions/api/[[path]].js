@@ -51,6 +51,7 @@
 const ALLOWED = {
     "portfolio/projects": ["GET"],
     "portfolio/profile": ["GET"],
+    "portfolio/site": ["GET"],
     "portfolio/contact": ["POST"],
 }
 

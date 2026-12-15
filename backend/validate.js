@@ -190,10 +190,19 @@ const PROFILE_FIELDS = {
     tagline: (v) => textField(v, "tagline"),
     greeting: (v) => textField(v, "greeting"),
     summary: (v) => textField(v, "summary"),
-    status: (v) => textField(v, "status"),
-    cheek: (v) => textField(v, "cheek"),
     resume: (v) => nestedObject(v, "resume", RESUME_FIELDS),
     contact: (v) => nestedObject(v, "contact", CONTACT_FIELDS),
+}
+
+/**
+ * The writable fields of the site chrome content (migration 006).
+ *
+ * `status` and `cheek` used to be PROFILE_FIELDS. They moved because the footer
+ * renders them on every page; see the migration for the reasoning.
+ */
+const SITE_FIELDS = {
+    status: (v) => textField(v, "status"),
+    cheek: (v) => textField(v, "cheek"),
 }
 
 // `id` and `created_at` are assigned by the server.
@@ -275,6 +284,20 @@ export function validateContact(body) {
  */
 export function validateProfilePatch(body) {
     const result = collectValidatedFields(body, PROFILE_FIELDS, [])
+    if (result.error) return result
+    if (Object.keys(result.values).length === 0) {
+        return { error: "no writable fields supplied" }
+    }
+    return result
+}
+
+/**
+ * Validate a patch of the `/site` content: any subset of the writable fields,
+ * but not none. As with `/profile` there is no create — migration 006 seeds the
+ * single row, making every write an update.
+ */
+export function validateSitePatch(body) {
+    const result = collectValidatedFields(body, SITE_FIELDS, [])
     if (result.error) return result
     if (Object.keys(result.values).length === 0) {
         return { error: "no writable fields supplied" }
