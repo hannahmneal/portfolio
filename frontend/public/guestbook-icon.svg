@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 91 112" width="91" height="112"
+     role="img" aria-label="Guestbook" shape-rendering="crispEdges">
+  <title>Guestbook</title>
+  <!--
+    Drop-in version of the guestbook icon, without the float. Give it a width
+    or a height; the viewBox keeps the proportions. The frame and the lines
+    follow currentColor when the file is used inline, and follow the reader's
+    system setting when it is used in an img tag. The spine color comes from
+    the guestbook-spine CSS variable, the page from guestbook-page.
+  -->
+  <style>
+    :root { color: #1A1A1A }
+    .ink { fill: currentColor }
+    .page { fill: var(--guestbook-page, #FFFFFF) }
+    .spine { fill: var(--guestbook-spine, #C8102E) }
+    /* Last, so these win over the rules above. */
+    @media (prefers-color-scheme: dark) {
+      :root { color: #CACDD2 }
+      .page { fill: var(--guestbook-page, #2A2F37) }
+    }
+  </style>
+
+  <rect class="ink" x="0" y="0" width="91" height="112"/>
+  <rect class="spine" x="7" y="7" width="14" height="98"/>
+  <rect class="page" x="21" y="7" width="63" height="98"/>
+
+  <g class="ink">
+    <rect x="36" y="28" width="34" height="7"/>
+    <rect x="36" y="50" width="34" height="7"/>
+    <rect x="36" y="72" width="20" height="7"/>
+  </g>
+</svg>
