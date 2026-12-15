@@ -37,7 +37,7 @@ export default function ResumeIcon({ size = 64, title = 'Resume', sx, ...rest })
   const theme = useTheme()
   const dark = theme.palette.mode === 'dark'
   // The outline must read against the page behind the icon, not against the
-  // white of the paper, so it flips with the mode.
+  // white of the paper, so it changes with the mode.
   const ink = dark ? '#CACDD2' : '#1A1A1A'
   const accent = theme.palette.primary.main
 
