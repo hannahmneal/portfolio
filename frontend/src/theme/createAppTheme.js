@@ -10,7 +10,7 @@ const buildCustom = (mode, styles) => ({
     border: styles.windowBorder,
     borderRadius: 1,
     borderRing: styles.windowBorderRing,
-    margin: 24,
+    margin: 8,
     shadow: styles.windowShadow,
   },
   titleBar: {
@@ -88,6 +88,10 @@ const buildCustom = (mode, styles) => ({
     bg: styles.hoverInvertBg,
     text: styles.hoverInvertText,
   },
+  icon: {
+    margin: '16px',
+    padding: '16px',
+  }
 })
 
 export function createAppTheme(mode = 'light', accent = defaultAccent) {
