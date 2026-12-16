@@ -16,7 +16,7 @@ export const typography = {
   h2: {
     fontFamily: fontFamilies.silkscreen,
     fontWeight: 900,
-    fontSize: '28px',
+    fontSize: '32px',
     lineHeight: 1.2,
   },
   h3: {
@@ -65,7 +65,7 @@ export const typography = {
   },
   tagline: {
     fontFamilies: fontFamilies.plexMono,
-    fontSize: '10px',
+    fontSize: '12px',
     fontWeight: 400,
   }
 }

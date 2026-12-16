@@ -10,7 +10,8 @@ const buildCustom = (mode, styles) => ({
     border: styles.windowBorder,
     borderRadius: 1,
     borderRing: styles.windowBorderRing,
-    margin: 8,
+    margin: 24,
+    padding: 24,
     shadow: styles.windowShadow,
   },
   titleBar: {

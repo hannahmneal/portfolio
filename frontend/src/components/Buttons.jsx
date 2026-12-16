@@ -24,6 +24,8 @@ const BaseButtonStyles = styled('button')(({ theme }) => {
         backgroundColor: button.bg,
         color: button.text,
         cursor: 'pointer',
+        textDecoration: 'none', // for the <a> form; GhostButton re-adds its underline
+        textAlign: 'center',
         [HOVER]: { filter: 'brightness(1.12)' },
         [PRESSED]: {
             backgroundColor: button.pressedBg,
@@ -44,12 +46,29 @@ function ButtonBase({
     icon = null,
     pressed,
     children = null,
+    href,
+    target,
+    rel,
     ...props
 }) {
+    // 👇🏻 An `href` turns the button into a real link, so it keeps middle-click,
+    // "open in new tab", and the status-bar preview that a click handler loses.
+    const isLink = Boolean(href)
+    const opensNewTab = target === '_blank'
+
     return (
         <BaseButtonStyles
-        type="button"
-        aria-pressed={pressed}  // `aria-pressed={false}` would make screen readers announce a toggle button.
+            // `as` is emotion's element swap. `styled('button')` has no `component` prop.
+            as={isLink ? 'a' : undefined}
+            // `type` belongs to <button> only.
+            type={isLink ? undefined : 'button'}
+            href={href}
+            target={target}
+            // 👇🏻 Without `noopener`, the opened page can reach back through
+            // `window.opener` and redirect this tab. `noreferrer` also hides the
+            // referring URL. Set here so no caller can forget it.
+            rel={rel ?? (opensNewTab ? 'noopener noreferrer' : undefined)}
+            aria-pressed={pressed}  // `aria-pressed={false}` would make screen readers announce a toggle button.
             {...props}
         >
             {icon}

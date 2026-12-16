@@ -25,7 +25,9 @@ const FALLBACK_CHEEK = 'Made with 🥐, ☕️, 🎧, and ❤️.'
 // precision "last updated" is honest about.
 const formatLastUpdated = (iso) => {
     const year = new Date(iso).getFullYear()
-    return Number.isNaN(year) ? FALLBACK_LAST_UPDATED : String(year)
+    const month = new Date(iso).getMonth()
+    const day = new Date(iso).getDay()
+    return Number.isNaN(year) ? FALLBACK_LAST_UPDATED : `${day}/${month}/${year}`
 }
 
 export default function Footer() {
@@ -184,7 +186,7 @@ export default function Footer() {
 
         {/* Row 2: the status bar */}
         <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
-          <Box component="span" sx={paneSx}>
+          <Box component="span" sx={{ ...paneSx, flex: '1 1 200px' }}>
             <Box
               aria-hidden="true"
               sx={{
@@ -199,7 +201,7 @@ export default function Footer() {
             Status: {status}
           </Box>
 
-          <Box component="span" sx={paneSx}>
+          <Box component="span" sx={{...paneSx, flex: '.5 1 200px'}}>
             Last updated: {lastUpdated}
           </Box>
 
@@ -228,6 +230,7 @@ export default function Footer() {
                     bgcolor: footer.digit.bg,
                     color: footer.digit.text,
                     border: footer.digit.border,
+                    flex: '1 1 200px'
                   }}
                 >
                   {digit}
@@ -235,27 +238,7 @@ export default function Footer() {
               ))}
             </Box>
           </Box>
-
-          <Box component="span" sx={paneSx}>
-            Loading
-            <Box
-              aria-hidden="true"
-              sx={{
-                width: 110,
-                height: 14,
-                border: `1px solid ${footer.loadingBar.border}`,
-                borderRadius: '3px',
-                background: `repeating-linear-gradient(-45deg, ${accent} 0 8px, ${footer.loadingBar.track} 8px 16px)`,
-                '@keyframes pc-loadingBar': {
-                  '0%': { backgroundPosition: '0 0' },
-                  '100%': { backgroundPosition: '22.63px 0' },
-                },
-                animation: 'pc-loadingBar 0.8s linear infinite',
-              }}
-            />
-          </Box>
-
-          <Box component="span" sx={{ ...paneSx, flex: '1 1 200px' }}>
+          <Box component="span" sx={{ ...paneSx, flex: '.5 1 200px' }}>
             {cheek}
           </Box>
         </Box>
