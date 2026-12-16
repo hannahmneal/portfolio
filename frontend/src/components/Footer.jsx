@@ -21,13 +21,15 @@ const FALLBACK_LAST_UPDATED = '2026'
 const FALLBACK_CHEEK = 'Made with 🥐, ☕️, 🎧, and ❤️.'
 
 // `lastUpdated` arrives as an ISO instant (the API decides the format, not
-// JSON.stringify). The pane has room for a year, which is also all the
-// precision "last updated" is honest about.
+// JSON.stringify). Rendered as M/D/YYYY.
+// 👇🏻 Read in UTC, so the date shown is the one the API recorded and does not
+// shift backwards a day for visitors west of Greenwich.
 const formatLastUpdated = (iso) => {
-    const year = new Date(iso).getFullYear()
-    const month = new Date(iso).getMonth()
-    const day = new Date(iso).getDay()
-    return Number.isNaN(year) ? FALLBACK_LAST_UPDATED : `${day}/${month}/${year}`
+    const date = new Date(iso)
+    if (Number.isNaN(date.getTime())) return FALLBACK_LAST_UPDATED
+    // `getUTCMonth` counts from 0; `getUTCDate` is the day of the month,
+    // unlike `getUTCDay`, which is the day of the week.
+    return `${date.getUTCMonth() + 1}/${date.getUTCDate()}/${date.getUTCFullYear()}`
 }
 
 export default function Footer() {
@@ -230,7 +232,7 @@ export default function Footer() {
                     bgcolor: footer.digit.bg,
                     color: footer.digit.text,
                     border: footer.digit.border,
-                    flex: '1 1 200px'
+                    flex: 'none',
                   }}
                 >
                   {digit}

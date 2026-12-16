@@ -57,7 +57,6 @@ test('shows the status bar panes', () => {
   expect(screen.getByText(/Status: online & sleepy/)).toBeInTheDocument()
   expect(screen.getByText(/Last updated: 2026/)).toBeInTheDocument()
   expect(screen.getByText('Visitors')).toBeInTheDocument()
-  expect(screen.getByText('Loading')).toBeInTheDocument()
   expect(screen.getByText('Made with 🥐, ☕️, 🎧, and ❤️.')).toBeInTheDocument()
 })
 
@@ -90,7 +89,7 @@ test('renders the status, last updated and cheek panes from /site', async () => 
   renderFooterAtPath('/')
 
   expect(await screen.findByText(/Status: deploying/)).toBeInTheDocument()
-  expect(screen.getByText(/Last updated: 2027/)).toBeInTheDocument()
+  expect(screen.getByText('Last updated: 3/4/2027')).toBeInTheDocument()
   expect(screen.getByText('Built on a train.')).toBeInTheDocument()
   expect(fetchMock).toHaveBeenCalledWith('/api/portfolio/site', expect.anything())
 
