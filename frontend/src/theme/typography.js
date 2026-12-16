@@ -14,9 +14,9 @@ export const typography = {
     lineHeight: 1.1,
   },
   h2: {
-    fontFamily: fontFamilies.pixelify,
-    fontWeight: 700,
-    fontSize: '28px',
+    fontFamily: fontFamilies.silkscreen,
+    fontWeight: 900,
+    fontSize: '32px',
     lineHeight: 1.2,
   },
   h3: {
@@ -63,4 +63,9 @@ export const typography = {
     letterSpacing: '0.04em',
     textTransform: 'none',
   },
+  tagline: {
+    fontFamilies: fontFamilies.plexMono,
+    fontSize: '12px',
+    fontWeight: 400,
+  }
 }

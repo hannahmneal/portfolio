@@ -1,6 +1,10 @@
+import { useEffect, useState } from 'react'
 import { Box } from '@mui/material'
 import { useTheme } from '@mui/material/styles'
 import { NavLink } from 'react-router'
+import { getSite } from '../servers/portfolioApi'
+
+// TODO: Make the copyright in the footer programmatic
 
 // 👇🏻 "Back to top" is a plain anchor to the #top target, not a route.
 const FOOTER_LINKS = [
@@ -12,10 +16,46 @@ const FOOTER_LINKS = [
 ]
 
 const VISITOR_COUNT = '001337'
-const LAST_UPDATED = '2026'
+const FALLBACK_STATUS = 'online & sleepy'
+const FALLBACK_LAST_UPDATED = '2026'
+const FALLBACK_CHEEK = 'Made with 🥐, ☕️, 🎧, and ❤️.'
+
+// `lastUpdated` arrives as an ISO instant (the API decides the format, not
+// JSON.stringify). Rendered as M/D/YYYY.
+// 👇🏻 Read in UTC, so the date shown is the one the API recorded and does not
+// shift backwards a day for visitors west of Greenwich.
+const formatLastUpdated = (iso) => {
+    const date = new Date(iso)
+    if (Number.isNaN(date.getTime())) return FALLBACK_LAST_UPDATED
+    // `getUTCMonth` counts from 0; `getUTCDate` is the day of the month,
+    // unlike `getUTCDay`, which is the day of the week.
+    return `${date.getUTCMonth() + 1}/${date.getUTCDate()}/${date.getUTCFullYear()}`
+}
 
 export default function Footer() {
   const theme = useTheme()
+
+  // The footer is mounted once by the layout, not per route, so this is one
+  // fetch per visit rather than one per navigation.
+  const [site, setSite] = useState(null)
+
+  useEffect(() => {
+    let active = true
+    getSite()
+      .then((data) => {
+        if (active) setSite(data)
+      })
+      .catch((err) => console.error('Footer: site fetch failed', err))
+    return () => {
+      active = false
+    }
+  }, [])
+
+  const status = site?.status ?? FALLBACK_STATUS
+  const lastUpdated = site?.lastUpdated
+    ? formatLastUpdated(site.lastUpdated)
+    : FALLBACK_LAST_UPDATED
+  const cheek = site?.cheek ?? FALLBACK_CHEEK
   const { footer, hoverInvert } = theme.custom
   const accent = theme.palette.primary.main
   const text = theme.palette.text.primary
@@ -148,7 +188,7 @@ export default function Footer() {
 
         {/* Row 2: the status bar */}
         <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
-          <Box component="span" sx={paneSx}>
+          <Box component="span" sx={{ ...paneSx, flex: '1 1 200px' }}>
             <Box
               aria-hidden="true"
               sx={{
@@ -160,11 +200,11 @@ export default function Footer() {
                 animation: 'pc-blink 1s steps(1) infinite',
               }}
             />
-            Status: online & sleepy
+            Status: {status}
           </Box>
 
-          <Box component="span" sx={paneSx}>
-            Last updated: {LAST_UPDATED}
+          <Box component="span" sx={{...paneSx, flex: '.5 1 200px'}}>
+            Last updated: {lastUpdated}
           </Box>
 
           <Box component="span" sx={paneSx}>
@@ -192,6 +232,7 @@ export default function Footer() {
                     bgcolor: footer.digit.bg,
                     color: footer.digit.text,
                     border: footer.digit.border,
+                    flex: 'none',
                   }}
                 >
                   {digit}
@@ -199,28 +240,8 @@ export default function Footer() {
               ))}
             </Box>
           </Box>
-
-          <Box component="span" sx={paneSx}>
-            Loading
-            <Box
-              aria-hidden="true"
-              sx={{
-                width: 110,
-                height: 14,
-                border: `1px solid ${footer.loadingBar.border}`,
-                borderRadius: '3px',
-                background: `repeating-linear-gradient(-45deg, ${accent} 0 8px, ${footer.loadingBar.track} 8px 16px)`,
-                '@keyframes pc-loadingBar': {
-                  '0%': { backgroundPosition: '0 0' },
-                  '100%': { backgroundPosition: '22.63px 0' },
-                },
-                animation: 'pc-loadingBar 0.8s linear infinite',
-              }}
-            />
-          </Box>
-
-          <Box component="span" sx={{ ...paneSx, flex: '1 1 200px' }}>
-            Made with 🥐, ☕️, 🎧, and ❤️.
+          <Box component="span" sx={{ ...paneSx, flex: '.5 1 200px' }}>
+            {cheek}
           </Box>
         </Box>
       </Box>

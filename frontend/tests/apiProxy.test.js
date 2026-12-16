@@ -58,6 +58,12 @@ describe('allowlisted routes', () => {
         expect(fetch.mock.calls[0][1].body).toBe(body)
     })
 
+    test('GET /api/portfolio/site is forwarded', async () => {
+        const res = await call('portfolio/site')
+        expect(res.status).toBe(200)
+        expect(fetch.mock.calls[0][0]).toBe('https://api.redqueen.run/portfolio/site')
+    })
+
     test("the visitor's IP is passed through for upstream rate limiting", async () => {
         await call('portfolio/projects', { headers: { 'cf-connecting-ip': '203.0.113.7' } })
         expect(fetch.mock.calls[0][1].headers['x-forwarded-for']).toBe('203.0.113.7')
@@ -71,6 +77,8 @@ describe('everything not allowlisted is refused at the edge', () => {
         ['portfolio/projects', 'PATCH'],  // content write
         ['portfolio/projects', 'DELETE'],
         ['portfolio/contact', 'GET'],     // reading others' messages
+        ['portfolio/site', 'PATCH'],      // content write
+        ['portfolio/profile', 'PATCH'],   // content write
         ['portfolio/main', 'GET'],        // not built yet, so not listed
         ['portfolio/guestbook', 'POST'],  // not built yet, so not listed
         ['projects', 'GET'],              // the old unprefixed path

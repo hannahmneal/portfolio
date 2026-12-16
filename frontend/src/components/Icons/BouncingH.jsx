@@ -68,6 +68,7 @@ export default function BouncingH({ size = 96, title = 'Hannah' }) {
         '@media (prefers-reduced-motion: reduce)': {
           '& g': { animation: 'none !important' },
         },
+        margin: '16px'
       }}
     >
       {/* Shadow: a fixed copy of the letter the hop lifts away from. */}

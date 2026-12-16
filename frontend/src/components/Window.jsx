@@ -30,6 +30,7 @@ function TitleStripes() {
             aria-hidden="true"
             sx={{
                 flex: 1,
+                minWidth: 12, // keeps a sliver of stripes when the window is narrow
                 alignSelf: 'stretch',
                 my: '6px', // keeps the stripes inset from the top/bottom of the bar
                 background: titleBar.pinstripes,
@@ -38,8 +39,7 @@ function TitleStripes() {
     )
 }
 
-
-export function Window({ title, children }) {
+export function Window({ title, children, ...rest }) {
     const theme = useTheme()
     // 👇🏻 declared `window: win` to avoid shadowing the browser's global `window` inside this component.
     const { window: win, titleBar } = theme.custom
@@ -47,16 +47,17 @@ export function Window({ title, children }) {
     return (
         <Box
             sx={{
+                width: 'fit-content',
+                maxWidth: '100%',
                 background: win.bg,
                 border: `1px solid ${win.border}`,
                 borderRadius: win.borderRadius,
                 // 👇🏻 `.filter(Boolean)` drops the border ring in light mode, where it's undefined.
                 boxShadow: [win.shadow, win.borderRing].filter(Boolean).join(', '),
-                m: win.margin,
-                minHeight: 240,
-                minWidth: 240,
+                m: `${win.margin}px`,
                 overflow: 'hidden',
             }}
+            {...rest}
         >
             <Box
                 className="window_title_container"
@@ -75,16 +76,14 @@ export function Window({ title, children }) {
                 <Typography
                     variant="subtitle1"
                     component="p"
-                    sx={{ m: 0, flex: 'none', color: titleBar.text }}
+                    sx={{ m: 0, flex: 'none', color: titleBar.text, whiteSpace: 'nowrap' }}
                 >
                     {title}
                 </Typography>
                 <TitleStripes />
                 <TitleBox />
             </Box>
-                <>
-                    {children}
-                </>
+            <Box sx={{ p: `${win.padding}px` }}>{children}</Box>
         </Box>
     )
 }
