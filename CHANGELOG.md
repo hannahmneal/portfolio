@@ -10,6 +10,15 @@ writing commit messages like `feat: add contact form`, not by editing here.
 The version in `version.txt`, `frontend/package.json` and
 `backend/package.json` is kept in sync with the most recent release tag.
 
+## [0.6.0](https://github.com/hannahmneal/portfolio/compare/v0.5.0...v0.6.0) (2026-12-16)
+
+
+### Features
+
+* 76 resume icon ([#139](https://github.com/hannahmneal/portfolio/issues/139)) ([47e90ee](https://github.com/hannahmneal/portfolio/commit/47e90ee7903dd4fb499601913d382a2ab7139989))
+* guestbook icon ([#141](https://github.com/hannahmneal/portfolio/issues/141)) ([3f6afa1](https://github.com/hannahmneal/portfolio/commit/3f6afa1bbad48c7834e6d489b0596e46e1491df1))
+* **home page:** 130 pages home ([#142](https://github.com/hannahmneal/portfolio/issues/142)) ([3134009](https://github.com/hannahmneal/portfolio/commit/313400919b616a65c20b8631f48eb7b2d7de755d))
+
 ## [0.5.0](https://github.com/hannahmneal/portfolio/compare/v0.4.6...v0.5.0) (2026-12-01)
 
 
