@@ -10,6 +10,13 @@ writing commit messages like `feat: add contact form`, not by editing here.
 The version in `version.txt`, `frontend/package.json` and
 `backend/package.json` is kept in sync with the most recent release tag.
 
+## [0.6.2](https://github.com/hannahmneal/portfolio/compare/v0.6.1...v0.6.2) (2026-12-17)
+
+
+### Bug Fixes
+
+* **typo:** index ([#146](https://github.com/hannahmneal/portfolio/issues/146)) ([330d1c6](https://github.com/hannahmneal/portfolio/commit/330d1c62d720810333f3e7756a52a4af2014a7de))
+
 ## [0.6.1](https://github.com/hannahmneal/portfolio/compare/v0.6.0...v0.6.1) (2026-12-17)
 
 
