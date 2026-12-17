@@ -39,24 +39,29 @@ function TitleStripes() {
     )
 }
 
-export function Window({ title, children, ...rest }) {
+export function Window({ title, children, sx, ...rest }) {
     const theme = useTheme()
     // 👇🏻 declared `window: win` to avoid shadowing the browser's global `window` inside this component.
     const { window: win, titleBar } = theme.custom
 
     return (
         <Box
-            sx={{
-                width: 'fit-content',
-                maxWidth: '100%',
-                background: win.bg,
-                border: `1px solid ${win.border}`,
-                borderRadius: win.borderRadius,
-                // 👇🏻 `.filter(Boolean)` drops the border ring in light mode, where it's undefined.
-                boxShadow: [win.shadow, win.borderRing].filter(Boolean).join(', '),
-                m: `${win.margin}px`,
-                overflow: 'hidden',
-            }}
+            // 👇🏻 The array form MERGES the caller's `sx` with the window's own
+            sx={[
+                {
+                    width: 'fit-content',
+                    maxWidth: '100%',
+                    background: win.bg,
+                    border: `1px solid ${win.border}`,
+                    borderRadius: win.borderRadius,
+                    // 👇🏻 `.filter(Boolean)` drops the border ring in light mode, where it's undefined.
+                    boxShadow: [win.shadow, win.borderRing].filter(Boolean).join(', '),
+                    m: `${win.margin}px`,
+                    mx: 'auto',
+                    overflow: 'hidden',
+                },
+                ...(Array.isArray(sx) ? sx : [sx]),
+            ]}
             {...rest}
         >
             <Box
