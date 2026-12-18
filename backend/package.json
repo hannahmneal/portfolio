@@ -19,7 +19,7 @@
     "dotenv": "^18.0.10",
     "express": "^5.2.1",
     "express-rate-limit": "^8.2.1",
-    "helmet": "^8.1.0",
+    "helmet": "^9.0.0",
     "pg": "^8.21.0",
     "ulid": "^3.0.2"
   },
