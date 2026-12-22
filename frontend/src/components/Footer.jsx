@@ -20,7 +20,7 @@ const FALLBACK_STATUS = 'online & sleepy'
 const FALLBACK_LAST_UPDATED = '2026'
 const FALLBACK_CHEEK = 'Made with 🥐, ☕️, 🎧, and ❤️.'
 
-// `lastUpdated` arrives as an ISO instant (the API decides the format, not
+// `datetime_updated` arrives as an ISO instant (the API decides the format, not
 // JSON.stringify). Rendered as M/D/YYYY.
 // 👇🏻 Read in UTC, so the date shown is the one the API recorded and does not
 // shift backwards a day for visitors west of Greenwich.
@@ -52,8 +52,8 @@ export default function Footer() {
   }, [])
 
   const status = site?.status ?? FALLBACK_STATUS
-  const lastUpdated = site?.lastUpdated
-    ? formatLastUpdated(site.lastUpdated)
+  const lastUpdated = site?.datetime_updated
+    ? formatLastUpdated(site.datetime_updated)
     : FALLBACK_LAST_UPDATED
   const cheek = site?.cheek ?? FALLBACK_CHEEK
   const { footer, hoverInvert } = theme.custom
