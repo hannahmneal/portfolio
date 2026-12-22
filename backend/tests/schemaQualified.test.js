@@ -41,6 +41,13 @@ const FILES = sourceFiles()
 // Captures the identifier after a clause that introduces a table.
 const TABLE_REF = /\b(?:FROM|INTO|JOIN|UPDATE)\s+([A-Za-z_$][\w.${}]*)/g
 
+// The two ways a model names its table: a `const TABLE = "..."` module
+// constant, and a `table: "..."` key in a crud.js factory call. Both are
+// matched here, because when the models moved onto the factories the first
+// pattern alone matched two files and this guard nearly went vacuous — the
+// exact failure its own comments warn about.
+const TABLE_CONST = /(?:const\s+([A-Z_]*TABLE)\s*=|\btable:)\s*"([^"]+)"/g
+
 // Comments are prose, and prose contains sentences like "build an UPDATE from
 // validated values" that read as SQL to the pattern above. Strip them first.
 function stripComments(source) {
@@ -92,13 +99,13 @@ test("every table name a model interpolates into SQL is qualified", () => {
     let checked = 0
     for (const file of FILES) {
         const source = stripComments(readFileSync(join(ROOT, file), "utf8"))
-        for (const [, name, value] of source.matchAll(/const\s+([A-Z_]*TABLE)\s*=\s*"([^"]+)"/g)) {
+        for (const [, name, value] of source.matchAll(TABLE_CONST)) {
             checked++
             assert.ok(
                 value.startsWith("portfolio."),
-                `${file}: ${name} = "${value}" is not schema-qualified`
+                `${file}: ${name ?? "table"} = "${value}" is not schema-qualified`
             )
         }
     }
-    assert.ok(checked >= 3, `expected to check several table constants, saw ${checked}`)
+    assert.ok(checked >= 4, `expected to check several table constants, saw ${checked}`)
 })

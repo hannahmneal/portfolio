@@ -214,7 +214,7 @@ test('PATCH profile rejects an empty body', async () => {
 
 test('PATCH profile rejects the server-owned timestamp', async () => {
     const res = await asWriter('patch', `${BASE}/profile`)
-        .send({ tagline: 'x', lastUpdated: '2099-01-01' })
+        .send({ tagline: 'x', datetime_updated: '2099-01-01' })
     assert.equal(res.status, 400)
     assert.match(res.body.error, /unknown field/)
 })
@@ -265,7 +265,7 @@ test('PATCH site rejects an empty body', async () => {
 
 test('PATCH site rejects the server-owned timestamp', async () => {
     const res = await asWriter('patch', `${BASE}/site`)
-        .send({ status: 'online', lastUpdated: '2099-01-01' })
+        .send({ status: 'online', datetime_updated: '2099-01-01' })
     assert.equal(res.status, 400)
     assert.match(res.body.error, /unknown field/)
 })

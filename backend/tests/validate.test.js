@@ -127,10 +127,10 @@ test('a profile patch keeps whitelisted scalars and trims them', () => {
 })
 
 test('a profile patch cannot set the server-owned timestamp or the row id', () => {
-    // lastUpdated is in issue #74's request body, deliberately not honoured:
+    // datetime_updated is in issue #74's request body, deliberately not honoured:
     // a caller that could set it could claim the page was refreshed when it
     // was not, which is the only thing the field tells a visitor.
-    assert.match(validateProfilePatch({ lastUpdated: '2026-01-01' }).error, /unknown field/)
+    assert.match(validateProfilePatch({ datetime_updated: '2026-01-01' }).error, /unknown field/)
     assert.match(validateProfilePatch({ id: 'other' }).error, /unknown field/)
     assert.match(validateProfilePatch({ updated_at: 'now' }).error, /unknown field/)
 })
@@ -230,7 +230,7 @@ test('a site patch keeps whitelisted scalars and trims them', () => {
 })
 
 test('a site patch cannot set the server-owned timestamp or the row id', () => {
-    for (const body of [{ lastUpdated: '2099-01-01' }, { updated_at: 'now' }, { id: 'other' }]) {
+    for (const body of [{ datetime_updated: '2099-01-01' }, { updated_at: 'now' }, { id: 'other' }]) {
         assert.match(validateSitePatch(body).error, /unknown field/)
     }
 })
