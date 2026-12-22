@@ -79,7 +79,7 @@ test('renders the status, last updated and cheek panes from /site', async () => 
       data: {
         status: 'deploying',
         cheek: 'Built on a train.',
-        lastUpdated: '2027-03-04T05:06:07.000Z',
+        datetime_updated: '2027-03-04T05:06:07.000Z',
       },
     }),
     { status: 200, headers: { 'content-type': 'application/json' } },
