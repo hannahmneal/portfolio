@@ -8,7 +8,14 @@ import { buildUpdateStatement } from "../validate.js"
 
 const TABLE = "portfolio.projects"
 
-export const serialize = (row) => row
+export const serialize = (row) => ({
+    id: row.id,
+    title: row.title,
+    description: row.description,
+    url: row.url,
+    tags: row.tags ?? [],
+    datetime_created: row.created_at?.toISOString() ?? null,
+})
 
 export async function list() {
     const { rows } = await pool.query(
