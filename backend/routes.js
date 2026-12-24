@@ -11,6 +11,7 @@ import { listProjects, createProject, updateProject } from "./controllers/projec
 import { getProfile, patchProfile } from "./controllers/profile.js"
 import { getSite, patchSite } from "./controllers/site.js"
 import { submitContact } from "./controllers/contact.js"
+import { getTechstack, postTechstackItem } from "./controllers/techstack.js"
 
 export function createApiRouter({ contactLimiter }) {
     const api = express.Router()
@@ -50,6 +51,12 @@ export function createApiRouter({ contactLimiter }) {
     // it), so it gets its own tight limiter on top of validation and the honeypot.
     // -----------------------------------------------------------------------
     api.post("/contact", contactLimiter, submitContact)
+
+    // -----------------------------------------------------------------------
+    // Techstack - read all items in the techstack table
+    // -----------------------------------------------------------------------
+    api.get("/techstack", getTechstack)
+    api.post("/techstack", postTechstackItem)
 
     return api
 }
