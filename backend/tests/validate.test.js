@@ -8,6 +8,7 @@ import {
     validateContact,
     validateProfilePatch,
     validateSitePatch,
+    validateTechstackCreate,
     buildUpdateStatement,
 } from '../validate.js'
 
@@ -68,7 +69,7 @@ test('wrong types are rejected rather than coerced', () => {
 
 test('a patch accepts a subset but not nothing', () => {
     assert.deepEqual(validateProjectPatch({ description: 'new' }).values, { description: 'new' })
-    assert.match(validateProjectPatch({}).error, /no writable fields/)
+    assert.match(validateProjectPatch({}).error, /No writable fields provided/)
 })
 
 test('contact requires all three fields and a plausible email', () => {
@@ -123,7 +124,7 @@ test('a profile patch keeps whitelisted scalars and trims them', () => {
         validateProfilePatch({ tagline: '  Full-stack  ', greeting: '  Hi  ' }).values,
         { tagline: 'Full-stack', greeting: 'Hi' }
     )
-    assert.match(validateProfilePatch({}).error, /no writable fields/)
+    assert.match(validateProfilePatch({}).error, /No writable fields provided/)
 })
 
 test('a profile patch cannot set the server-owned timestamp or the row id', () => {
@@ -226,7 +227,7 @@ test('a site patch keeps whitelisted scalars and trims them', () => {
         validateSitePatch({ status: '  Online & sleepy  ' }).values,
         { status: 'Online & sleepy' }
     )
-    assert.match(validateSitePatch({}).error, /no writable fields/)
+    assert.match(validateSitePatch({}).error, /No writable fields provided/)
 })
 
 test('a site patch cannot set the server-owned timestamp or the row id', () => {
@@ -247,4 +248,122 @@ test('each site scalar has a length limit', () => {
 
 test('a site patch rejects profile fields', () => {
     assert.match(validateSitePatch({ tagline: 'x' }).error, /unknown field/)
+})
+
+// ---------------------------------------------------------------------------
+// Techstack creates (issue #73). A collection, so unlike profile and site
+// these go through a create as well as a patch.
+// ---------------------------------------------------------------------------
+
+test('a techstack create keeps only whitelisted fields and trims them', () => {
+    const { values } = validateTechstackCreate({
+        name: '  ReactJS  ',
+        summary: ' A UI library ',
+        link: 'https://react.dev',
+        category: ' FRONTEND ',
+        icon: ' react ',
+        employers: [' Acme ', '', 'Globex'],
+        projects: ['  Portfolio  '],
+    })
+    assert.deepEqual(values, {
+        name: 'ReactJS',
+        summary: 'A UI library',
+        link: 'https://react.dev/',
+        category: 'FRONTEND',
+        icon: 'react',
+        // Blank entries are dropped rather than stored as empty strings.
+        employers: ['Acme', 'Globex'],
+        projects: ['Portfolio'],
+    })
+})
+
+test('a techstack create requires a non-blank name', () => {
+    assert.match(validateTechstackCreate({}).error, /name/)
+    assert.match(validateTechstackCreate({ name: '   ' }).error, /name/)
+    assert.match(validateTechstackCreate({ summary: 'no name' }).error, /name/)
+})
+
+test('a techstack create rejects server-owned columns', () => {
+    for (const body of [
+        { name: 'x', id: 'chosen-by-caller' },
+        { name: 'x', created_at: '1999-01-01' },
+        { name: 'x', updated_at: 'now' },
+        { name: 'x', datetime_created: '1999-01-01' },
+        { name: 'x', datetime_updated: '1999-01-01' },
+    ]) {
+        assert.match(validateTechstackCreate(body).error, /unknown field/)
+    }
+})
+
+test('a techstack create rejects a non-http link', () => {
+    // `link` is rendered as an anchor on the public site, so a stored
+    // `javascript:` URL would be an XSS vector against visitors.
+    for (const link of ['javascript:alert(1)', 'data:text/html,<script>', 'file:///etc/passwd']) {
+        // eslint-disable-next-line no-script-url
+        const { error } = validateTechstackCreate({ name: 'x', link })
+        assert.match(error, /http\(s\) URL/, link)
+    }
+})
+
+test('an empty link clears the field rather than storing ""', () => {
+    // The column is nullable, and a `<a href="">` points at the current page.
+    const { values } = validateTechstackCreate({ name: 'x', link: '' })
+    assert.equal(values.link, null)
+})
+
+test('a field the caller omits is absent from values, not null', () => {
+    // The skip contract: an omitted field must not reach the INSERT at all,
+    // so the column keeps its default instead of being written as NULL.
+    const { values } = validateTechstackCreate({ name: 'ReactJS' })
+    assert.deepEqual(Object.keys(values), ['name'])
+    assert.ok(!('category' in values))
+})
+
+test('each techstack scalar has a length limit', () => {
+    for (const [field, limit] of [
+        ['name', 100],
+        ['summary', 5000],
+        ['category', 40],
+        ['icon', 100],
+    ]) {
+        const atLimit = validateTechstackCreate({ name: 'x', [field]: 'y'.repeat(limit) })
+        assert.ok(atLimit.values, `${field} at limit should pass`)
+
+        const overLimit = validateTechstackCreate({ name: 'x', [field]: 'y'.repeat(limit + 1) })
+        assert.match(overLimit.error, /characters or fewer/, `${field} over limit`)
+    }
+})
+
+test('the array fields cap how many entries they hold', () => {
+    for (const [field, limit] of [['employers', 10], ['projects', 25]]) {
+        const atLimit = validateTechstackCreate({ name: 'x', [field]: Array(limit).fill('a') })
+        assert.ok(atLimit.values, `${field} at limit should pass`)
+
+        const overLimit = validateTechstackCreate({ name: 'x', [field]: Array(limit + 1).fill('a') })
+        assert.match(overLimit.error, /entries or fewer/, `${field} over limit`)
+    }
+})
+
+test('the array fields cap the length of a single entry', () => {
+    for (const field of ['employers', 'projects']) {
+        const { error } = validateTechstackCreate({ name: 'x', [field]: ['y'.repeat(101)] })
+        assert.match(error, /characters or fewer/, field)
+    }
+})
+
+test('an array field rejects a non-array, and names itself when it does', () => {
+    for (const field of ['employers', 'projects']) {
+        const { error } = validateTechstackCreate({ name: 'x', [field]: 'Acme' })
+        assert.match(error, /must be an array of strings/, field)
+        // The message has to name the offending field, or a caller sending
+        // both arrays cannot tell which one it got wrong.
+        assert.match(error, new RegExp(field), `message should name ${field}`)
+    }
+})
+
+test('an array field rejects non-string entries', () => {
+    for (const entries of [[1], [{ name: 'Acme' }], [null], [['nested']]]) {
+        const { error } = validateTechstackCreate({ name: 'x', employers: entries })
+        assert.match(error, /strings/)
+    }
 })

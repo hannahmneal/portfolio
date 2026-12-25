@@ -69,7 +69,7 @@ function textArrayField(value, field, entryName) {
     if (maxChars === undefined) throw new Error(`No length limit defined for ${entryName}`)
 
     if (value === undefined || value === null) return { skip: true }  // means 'the caller did not mention this field - leave it out of the SQL entirely'; it makes PATCH a partial update instead of a full replace.
-    if (!Array.isArray(value)) return { error: `{$field} must be an array of strings`}
+    if (!Array.isArray(value)) return { error: `${field} must be an array of strings` }
     if (value.length > maxEntries) {
         return { error: `${field} must be ${maxEntries} entries or fewer` }
     }
@@ -286,7 +286,7 @@ export function validateProjectPatch(body) {
     const result = collectValidatedFields(body, PROJECT_FIELDS, [])
     if (result.error) return result
     if (Object.keys(result.values).length === 0) {
-        return { error: "no writable fields supplied" }
+        return { error: "No writable fields provided" }
     }
     return result
 }
@@ -324,7 +324,7 @@ export function validateProfilePatch(body) {
     const result = collectValidatedFields(body, PROFILE_FIELDS, [])
     if (result.error) return result
     if (Object.keys(result.values).length === 0) {
-        return { error: "no writable fields supplied" }
+        return { error: "No writable fields provided" }
     }
     return result
 }
@@ -338,7 +338,7 @@ export function validateSitePatch(body) {
     const result = collectValidatedFields(body, SITE_FIELDS, [])
     if (result.error) return result
     if (Object.keys(result.values).length === 0) {
-        return { error: "no writable fields supplied" }
+        return { error: "No writable fields provided" }
     }
     return result
 }
