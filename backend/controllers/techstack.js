@@ -1,6 +1,6 @@
 import * as techstack from "../models/techstack.js"
 import { badRequest, notFound, serverError, collection, created, ok } from "../responses.js"
-import { validateTechstackCreate, validateTechstackPatch } from "../validate.js"
+import { validateTechstackCreate, validateTechstackPatch, validateTechstackDelete } from "../validate.js"
 
 export async function getTechstack(_req, res) {
     try {
@@ -36,3 +36,15 @@ export async function patchTechstackItem(req, res) {
     }
 }
 
+export async function deleteTechstackItem(req, res) {
+    const { error } = validateTechstackDelete(req.body, req.params.id)
+    if (error) return badRequest(res, error)
+
+    try {
+        const removed = await techstack.remove(req.params.id)
+        if (!removed) return notFound(res, `No techstack item with id ${req.params.id}`)
+        return ok(res, null, `Item with id ${req.params.id} has been deleted`)
+    } catch (err) {
+        return serverError(res, "Failed to delete techstack item", err)
+    }
+}

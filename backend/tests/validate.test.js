@@ -10,6 +10,7 @@ import {
     validateSitePatch,
     validateTechstackCreate,
     validateTechstackPatch,
+    validateTechstackDelete,
     buildUpdateStatement,
 } from '../validate.js'
 
@@ -452,5 +453,43 @@ test('an id on its own is not enough to patch', () => {
 test('a techstack patch rejects a body that is not a JSON object', () => {
     for (const body of [null, 'string', 42, ['array']]) {
         assert.match(validateTechstackPatch(body, PATCH_ID).error, /must be a JSON object/)
+    }
+})
+
+// ---------------------------------------------------------------------------
+// Deletes. The id safeguard is shared with PATCH, so these assert it is wired
+// up here too rather than re-proving every branch of it.
+// ---------------------------------------------------------------------------
+
+test('a techstack delete accepts a body carrying only the matching id', () => {
+    const { values, error } = validateTechstackDelete({ id: PATCH_ID }, PATCH_ID)
+    assert.equal(error, undefined)
+    assert.deepEqual(values, {})
+})
+
+test('a techstack delete applies the same id safeguard as a patch', () => {
+    const cases = [
+        [{}, /id is required/],
+        [{ id: null }, /id is required/],
+        [{ id: 42 }, /id must be a string/],
+        [{ id: '01KT2XWJ9G63F5JVNXQFEECYJK' }, /must match/],
+        [{ id: PATCH_ID.toLowerCase() }, /must match/],
+        [null, /must be a JSON object/],
+        [['array'], /must be a JSON object/],
+    ]
+    for (const [body, expected] of cases) {
+        assert.match(validateTechstackDelete(body, PATCH_ID).error, expected, JSON.stringify(body))
+    }
+})
+
+test('a techstack delete rejects any field other than the id', () => {
+    // A body carrying fields means the caller thinks DELETE updates something.
+    // Obeying it would delete the row and look like it had worked.
+    for (const body of [
+        { id: PATCH_ID, name: 'ReactJS' },
+        { id: PATCH_ID, category: 'FRONTEND' },
+        { id: PATCH_ID, employers: [] },
+    ]) {
+        assert.match(validateTechstackDelete(body, PATCH_ID).error, /unknown field/)
     }
 })

@@ -101,6 +101,7 @@ for (const [method, path] of [
     ['patch', `${BASE}/site`],
     ['post', `${BASE}/techstack`],
     ['patch', `${BASE}/techstack/01KT2XWJ9G63F5JVNXQFEECYJJ`],
+    ['delete', `${BASE}/techstack/01KT2XWJ9G63F5JVNXQFEECYJJ`],
 ]) {
     test(`a read-scoped key cannot ${method.toUpperCase()} ${path}`, async () => {
         const res = await request(app)[method](path)
@@ -363,4 +364,32 @@ test('PATCH techstack refuses a body id that differs from the route id', async (
         .send({ id: '01KT2XWJ9G63F5JVNXQFEECYJK', category: 'FRONTEND' })
     assert.equal(res.status, 400)
     assert.match(res.body.error, /must match/)
+})
+
+test('DELETE techstack requires an id in the body', async () => {
+    const res = await asWriter('delete', `${BASE}/techstack/01KT2XWJ9G63F5JVNXQFEECYJJ`).send({})
+    assert.equal(res.status, 400)
+    assert.match(res.body.error, /id is required/)
+})
+
+test('DELETE techstack refuses a body id that differs from the route id', async () => {
+    const res = await asWriter('delete', `${BASE}/techstack/01KT2XWJ9G63F5JVNXQFEECYJJ`)
+        .send({ id: '01KT2XWJ9G63F5JVNXQFEECYJK' })
+    assert.equal(res.status, 400)
+    assert.match(res.body.error, /must match/)
+})
+
+test('DELETE techstack refuses a body carrying anything but the id', async () => {
+    const res = await asWriter('delete', `${BASE}/techstack/01KT2XWJ9G63F5JVNXQFEECYJJ`)
+        .send({ id: '01KT2XWJ9G63F5JVNXQFEECYJJ', name: 'ReactJS' })
+    assert.equal(res.status, 400)
+    assert.match(res.body.error, /unknown field/)
+})
+
+test('DELETE techstack/:id is routed, not swallowed by the 404 handler', async () => {
+    // A 400 can only come from deleteTechstackItem, so it proves the route
+    // resolved without depending on a database being reachable.
+    const res = await asWriter('delete', `${BASE}/techstack/01KT2XWJ9G63F5JVNXQFEECYJJ`)
+        .send({ id: 'mismatched' })
+    assert.equal(res.status, 400)
 })

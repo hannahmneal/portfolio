@@ -350,9 +350,8 @@ export function validateTechstackCreate(body) {
     return result
 }
 
- // Validate a techstack patch against the id in the route.
- // The body must carry an `id`, and it must be the same one the route names.
-export function validateTechstackPatch(body, routeId) {
+ // Require an `id` in the body that matches the one in the route.
+function separateMatchingId(body, routeId) {
     if (body === null || typeof body !== "object" || Array.isArray(body)) {
         return { error: "request body must be a JSON object" }
     }
@@ -363,6 +362,15 @@ export function validateTechstackPatch(body, routeId) {
     if (id.trim() !== routeId) {
         return { error: "id in the body must match the id in the route" }
     }
+
+    return { fields }
+}
+
+ // Validate a techstack patch against the id in the route.
+ // The body must carry an `id`, and it must be the same one the route names.
+export function validateTechstackPatch(body, routeId) {
+    const { fields, error } = separateMatchingId(body, routeId)
+    if (error) return { error }
 
     const result = collectValidatedFields(fields, TECHSTACK_FIELDS, [])
     if (result.error) return result
@@ -392,4 +400,19 @@ export function buildUpdateStatement(table, values, idColumn, id, { setToNow, re
             `WHERE ${idColumn} = $${params.length} RETURNING ${returning}`,
         params,
     }
+}
+
+ // Validate a techstack delete. Same id safeguard as a patch, for the same
+ // reason: the delete is keyed on the ROUTE id, so a body naming a different
+ // item would remove the routed one and answer as though it had worked.
+ //
+ // The empty field map is deliberate. collectValidatedFields rejects every key
+ // it does not know, so `id` is the only thing a delete body may carry.
+export function validateTechstackDelete(body, routeId) {
+    const { fields, error } = separateMatchingId(body, routeId)
+    if (error) return { error }
+
+    const result = collectValidatedFields(fields, {}, [])
+    if (result.error) return result
+    return { values: {} }
 }
