@@ -5,9 +5,7 @@
 // listed explicitly here. Nothing iterates over req.body.
 // =============================================================================
 
-// Longest a single string may be. Keyed by the name the error message uses,
-// which is why `tag` (one tag's characters) lives here and `tags` (how many
-// tags) does not.
+// Longest a single string may be
 const MAX_CHARS = {
     title: 200,
     description: 5000,
@@ -26,14 +24,21 @@ const MAX_CHARS = {
     pdfUrl: 2048,
     pdfDownloadUrl: 2048,
     linkLabel: 40,
+    // techstack
+    link: 2048,
+    category: 40,
+    icon: 100,
+    employer: 100,
+    project: 100,
 }
 
-// How many entries an array field may hold. A separate table from MAX_CHARS
-// because these count items, not characters: one capped `tags` array of 20
-// strings is a different limit from the 40 characters each string may be.
+// How many entries an array field may hold. (Items, not characters.)
 const MAX_ITEMS = {
     tags: 20,
     links: 25,
+    // techstack
+    employers: 10,
+    projects: 25
 }
 
 // Rejects obvious junk; does not validate that the string is an email addr.
@@ -54,6 +59,34 @@ function textField(value, field, { required = false } = {}) {
         return { error: `${field} must be ${MAX_CHARS[field]} characters or fewer` }
     }
     return { value: trimmed }
+}
+
+function textArrayField(value, field, entryName) {
+    const maxEntries = MAX_ITEMS[field]
+    const maxChars = MAX_CHARS[entryName]
+
+    if (maxEntries === undefined) throw new Error(`No item limit defined for ${field}`)
+    if (maxChars === undefined) throw new Error(`No length limit defined for ${entryName}`)
+
+    if (value === undefined || value === null) return { skip: true }  // means 'the caller did not mention this field - leave it out of the SQL entirely'; it makes PATCH a partial update instead of a full replace.
+    if (!Array.isArray(value)) return { error: `${field} must be an array of strings` }
+    if (value.length > maxEntries) {
+        return { error: `${field} must be ${maxEntries} entries or fewer` }
+    }
+
+    const out = []
+    for (const entry of value) {
+            if (typeof entry !== "string") return { error: `${field} may only contain strings` }
+            
+            const trimmed = entry.trim()
+            
+            if (trimmed.length === 0) continue
+            if (trimmed.length > maxChars) {
+                return  { error: `Each ${field} entry must be ${maxChars} characters or fewer` }
+            }
+            out.push(trimmed)
+    }
+    return { value: out }
 }
 
 function httpUrl(value, field) {
@@ -194,12 +227,7 @@ const PROFILE_FIELDS = {
     contact: (v) => nestedObject(v, "contact", CONTACT_FIELDS),
 }
 
-/**
- * The writable fields of the site chrome content (migration 006).
- *
- * `status` and `cheek` used to be PROFILE_FIELDS. They moved because the footer
- * renders them on every page; see the migration for the reasoning.
- */
+
 const SITE_FIELDS = {
     status: (v) => textField(v, "status"),
     cheek: (v) => textField(v, "cheek"),
@@ -211,6 +239,16 @@ const PROJECT_FIELDS = {
     description: (v) => textField(v, "description"),
     url: (v) => httpUrl(v, "url"),
     tags: (v) => tagList(v, "tags"),
+}
+
+const TECHSTACK_FIELDS = {
+    name: (v, required) => textField(v, "name", { required }),
+    summary: (v) => textField(v, "summary"),
+    link: (v) => httpUrl(v, "link"),
+    category: (v) => textField(v, "category"),
+    icon: (v) => textField(v, "icon"),
+    employers: (v) => textArrayField(v, "employers", "employer"),
+    projects: (v) => textArrayField(v, "projects", "project")
 }
 
 function collectValidatedFields(body, fields, requiredFields) {
@@ -248,7 +286,7 @@ export function validateProjectPatch(body) {
     const result = collectValidatedFields(body, PROJECT_FIELDS, [])
     if (result.error) return result
     if (Object.keys(result.values).length === 0) {
-        return { error: "no writable fields supplied" }
+        return { error: "No writable fields provided" }
     }
     return result
 }
@@ -286,7 +324,7 @@ export function validateProfilePatch(body) {
     const result = collectValidatedFields(body, PROFILE_FIELDS, [])
     if (result.error) return result
     if (Object.keys(result.values).length === 0) {
-        return { error: "no writable fields supplied" }
+        return { error: "No writable fields provided" }
     }
     return result
 }
@@ -300,7 +338,44 @@ export function validateSitePatch(body) {
     const result = collectValidatedFields(body, SITE_FIELDS, [])
     if (result.error) return result
     if (Object.keys(result.values).length === 0) {
-        return { error: "no writable fields supplied" }
+        return { error: "No writable fields provided" }
+    }
+    return result
+}
+
+export function validateTechstackCreate(body) {
+    const result = collectValidatedFields(body, TECHSTACK_FIELDS, ["name"])
+    if (result.error) return result
+    if (result.values.name === undefined) return { error: "`name` is required" }
+    return result
+}
+
+ // Require an `id` in the body that matches the one in the route.
+function separateMatchingId(body, routeId) {
+    if (body === null || typeof body !== "object" || Array.isArray(body)) {
+        return { error: "request body must be a JSON object" }
+    }
+
+    const { id, ...fields } = body
+    if (id === undefined || id === null) return { error: "id is required" }
+    if (typeof id !== "string") return { error: "id must be a string" }
+    if (id.trim() !== routeId) {
+        return { error: "id in the body must match the id in the route" }
+    }
+
+    return { fields }
+}
+
+ // Validate a techstack patch against the id in the route.
+ // The body must carry an `id`, and it must be the same one the route names.
+export function validateTechstackPatch(body, routeId) {
+    const { fields, error } = separateMatchingId(body, routeId)
+    if (error) return { error }
+
+    const result = collectValidatedFields(fields, TECHSTACK_FIELDS, [])
+    if (result.error) return result
+    if (Object.keys(result.values).length === 0) {
+        return { error: "No writeable fields provided" }
     }
     return result
 }
@@ -325,4 +400,19 @@ export function buildUpdateStatement(table, values, idColumn, id, { setToNow, re
             `WHERE ${idColumn} = $${params.length} RETURNING ${returning}`,
         params,
     }
+}
+
+ // Validate a techstack delete. Same id safeguard as a patch, for the same
+ // reason: the delete is keyed on the ROUTE id, so a body naming a different
+ // item would remove the routed one and answer as though it had worked.
+ //
+ // The empty field map is deliberate. collectValidatedFields rejects every key
+ // it does not know, so `id` is the only thing a delete body may carry.
+export function validateTechstackDelete(body, routeId) {
+    const { fields, error } = separateMatchingId(body, routeId)
+    if (error) return { error }
+
+    const result = collectValidatedFields(fields, {}, [])
+    if (result.error) return result
+    return { values: {} }
 }

@@ -99,6 +99,9 @@ for (const [method, path] of [
     ['post', `${BASE}/contact`],
     ['patch', `${BASE}/profile`],
     ['patch', `${BASE}/site`],
+    ['post', `${BASE}/techstack`],
+    ['patch', `${BASE}/techstack/01KT2XWJ9G63F5JVNXQFEECYJJ`],
+    ['delete', `${BASE}/techstack/01KT2XWJ9G63F5JVNXQFEECYJJ`],
 ]) {
     test(`a read-scoped key cannot ${method.toUpperCase()} ${path}`, async () => {
         const res = await request(app)[method](path)
@@ -140,7 +143,7 @@ test('POST projects rejects a javascript: url', async () => {
 test('PATCH projects rejects an empty body', async () => {
     const res = await asWriter('patch', `${BASE}/projects/abc`).send({})
     assert.equal(res.status, 400)
-    assert.match(res.body.error, /no writable fields/)
+    assert.match(res.body.error, /No writable fields provided/)
 })
 
 test('POST contact requires all three fields', async () => {
@@ -209,7 +212,7 @@ test('profile has no create route: the row is seeded by migration', async () => 
 test('PATCH profile rejects an empty body', async () => {
     const res = await asWriter('patch', `${BASE}/profile`).send({})
     assert.equal(res.status, 400)
-    assert.match(res.body.error, /no writable fields/)
+    assert.match(res.body.error, /No writable fields provided/)
 })
 
 test('PATCH profile rejects the server-owned timestamp', async () => {
@@ -260,7 +263,7 @@ test('site has no create route: the row is seeded by migration', async () => {
 test('PATCH site rejects an empty body', async () => {
     const res = await asWriter('patch', `${BASE}/site`).send({})
     assert.equal(res.status, 400)
-    assert.match(res.body.error, /no writable fields/)
+    assert.match(res.body.error, /No writable fields provided/)
 })
 
 test('PATCH site rejects the server-owned timestamp', async () => {
@@ -276,4 +279,117 @@ test('status and cheek moved off profile and are no longer writable there', asyn
         assert.equal(res.status, 400, `${field} should no longer be a profile field`)
         assert.match(res.body.error, /unknown field/)
     }
+})
+
+// ---------------------------------------------------------------------------
+// Techstack writes (issue #73). Like every test in this file these answer
+// before a query runs, so they need no database.
+// ---------------------------------------------------------------------------
+
+test('POST techstack requires a name', async () => {
+    const res = await asWriter('post', `${BASE}/techstack`).send({ summary: 'x' })
+    assert.equal(res.status, 400)
+    assert.match(res.body.error, /name/)
+})
+
+test('POST techstack rejects fields that are not writable', async () => {
+    const res = await asWriter('post', `${BASE}/techstack`)
+        .send({ name: 'ReactJS', id: 'chosen-by-caller', datetime_created: '1999-01-01' })
+    assert.equal(res.status, 400)
+    assert.match(res.body.error, /unknown field/)
+})
+
+test('POST techstack rejects a javascript: link', async () => {
+    const res = await asWriter('post', `${BASE}/techstack`)
+        // eslint-disable-next-line no-script-url
+        .send({ name: 'ReactJS', link: 'javascript:alert(1)' })
+    assert.equal(res.status, 400)
+    assert.match(res.body.error, /http\(s\) URL/)
+})
+
+test('POST techstack rejects a string where an array belongs', async () => {
+    const res = await asWriter('post', `${BASE}/techstack`)
+        .send({ name: 'ReactJS', employers: 'Acme' })
+    assert.equal(res.status, 400)
+    assert.match(res.body.error, /employers must be an array/)
+})
+
+test('GET techstack is reachable with a read-scoped key', async () => {
+    const res = await request(app)
+        .get(`${BASE}/techstack`)
+        .set('Authorization', `Bearer ${READ_KEY}`)
+    // 500 here means it got past auth and tried the (absent) database.
+    assert.notEqual(res.status, 401)
+    assert.notEqual(res.status, 403)
+    assert.notEqual(res.status, 404)
+})
+
+test('PATCH techstack rejects an empty body', async () => {
+    const res = await asWriter('patch', `${BASE}/techstack/abc`).send({ id: 'abc' })
+    assert.equal(res.status, 400)
+    assert.match(res.body.error, /writ(e)?able fields/i)
+})
+
+test('PATCH techstack rejects fields that are not writable', async () => {
+    const res = await asWriter('patch', `${BASE}/techstack/abc`)
+        .send({ id: 'abc', name: 'ReactJS', datetime_updated: '2099-01-01' })
+    assert.equal(res.status, 400)
+    assert.match(res.body.error, /unknown field/)
+})
+
+test('PATCH techstack rejects a javascript: link', async () => {
+    const res = await asWriter('patch', `${BASE}/techstack/abc`)
+        // eslint-disable-next-line no-script-url
+        .send({ id: 'abc', link: 'javascript:alert(1)' })
+    assert.equal(res.status, 400)
+    assert.match(res.body.error, /http\(s\) URL/)
+})
+
+test('PATCH techstack/:id is routed, not swallowed by the 404 handler', async () => {
+    const res = await asWriter('patch', `${BASE}/techstack/01KT2XWJ9G63F5JVNXQFEECYJJ`)
+        .send({ id: '01KT2XWJ9G63F5JVNXQFEECYJJ', nope: 'x' })
+    assert.equal(res.status, 400)
+    assert.match(res.body.error, /unknown field/)
+})
+
+test('PATCH techstack requires an id in the body', async () => {
+    const res = await asWriter('patch', `${BASE}/techstack/01KT2XWJ9G63F5JVNXQFEECYJJ`)
+        .send({ category: 'FRONTEND' })
+    assert.equal(res.status, 400)
+    assert.match(res.body.error, /id is required/)
+})
+
+test('PATCH techstack refuses a body id that differs from the route id', async () => {
+    const res = await asWriter('patch', `${BASE}/techstack/01KT2XWJ9G63F5JVNXQFEECYJJ`)
+        .send({ id: '01KT2XWJ9G63F5JVNXQFEECYJK', category: 'FRONTEND' })
+    assert.equal(res.status, 400)
+    assert.match(res.body.error, /must match/)
+})
+
+test('DELETE techstack requires an id in the body', async () => {
+    const res = await asWriter('delete', `${BASE}/techstack/01KT2XWJ9G63F5JVNXQFEECYJJ`).send({})
+    assert.equal(res.status, 400)
+    assert.match(res.body.error, /id is required/)
+})
+
+test('DELETE techstack refuses a body id that differs from the route id', async () => {
+    const res = await asWriter('delete', `${BASE}/techstack/01KT2XWJ9G63F5JVNXQFEECYJJ`)
+        .send({ id: '01KT2XWJ9G63F5JVNXQFEECYJK' })
+    assert.equal(res.status, 400)
+    assert.match(res.body.error, /must match/)
+})
+
+test('DELETE techstack refuses a body carrying anything but the id', async () => {
+    const res = await asWriter('delete', `${BASE}/techstack/01KT2XWJ9G63F5JVNXQFEECYJJ`)
+        .send({ id: '01KT2XWJ9G63F5JVNXQFEECYJJ', name: 'ReactJS' })
+    assert.equal(res.status, 400)
+    assert.match(res.body.error, /unknown field/)
+})
+
+test('DELETE techstack/:id is routed, not swallowed by the 404 handler', async () => {
+    // A 400 can only come from deleteTechstackItem, so it proves the route
+    // resolved without depending on a database being reachable.
+    const res = await asWriter('delete', `${BASE}/techstack/01KT2XWJ9G63F5JVNXQFEECYJJ`)
+        .send({ id: 'mismatched' })
+    assert.equal(res.status, 400)
 })

@@ -15,7 +15,7 @@ const model = collectionModel({
     table: "portfolio.techstack",
     columns: COLUMNS,
     writable: WRITABLE,
-    // Newest tool first, matching GET /portfolio/projects.
+    // Newest item first, matching GET /portfolio/projects.
     orderBy: "created_at DESC",
     setToNow: "updated_at",
 })
