@@ -9,6 +9,7 @@ import {
     validateProfilePatch,
     validateSitePatch,
     validateTechstackCreate,
+    validateTechstackPatch,
     buildUpdateStatement,
 } from '../validate.js'
 
@@ -365,5 +366,91 @@ test('an array field rejects non-string entries', () => {
     for (const entries of [[1], [{ name: 'Acme' }], [null], [['nested']]]) {
         const { error } = validateTechstackCreate({ name: 'x', employers: entries })
         assert.match(error, /strings/)
+    }
+})
+
+// Every patch carries the route's id in its body, so these tests vary only the fields under test.
+const PATCH_ID = '01KT2XWJ9G63F5JVNXQFEECYJJ'
+const patchOf = (fields) => validateTechstackPatch({ id: PATCH_ID, ...fields }, PATCH_ID)
+
+test('a techstack patch accepts any subset of the writable fields', () => {
+    assert.deepEqual(patchOf({ category: 'BACKEND' }).values, { category: 'BACKEND' })
+    assert.deepEqual(patchOf({ employers: ['Acme'] }).values, { employers: ['Acme'] })
+    assert.ok(patchOf({ name: 'React' }).values)
+})
+
+test('a techstack patch rejects an empty body', () => {
+    for (const body of [{}, { employers: undefined }]) {
+        assert.match(patchOf(body).error, /writ(e)?able fields/i)
+    }
+})
+
+test('a techstack patch cannot set server-owned columns', () => {
+    for (const body of [
+        { created_at: 'now' },
+        { updated_at: 'now' },
+        { datetime_created: '1999-01-01' },
+        { datetime_updated: '1999-01-01' },
+    ]) {
+        assert.match(patchOf(body).error, /unknown field/)
+    }
+})
+
+test('a techstack patch enforces the same field rules as a create', () => {
+    // eslint-disable-next-line no-script-url
+    assert.match(patchOf({ link: 'javascript:alert(1)' }).error, /http\(s\) URL/)
+    assert.match(patchOf({ employers: 'Acme' }).error, /employers must be an array/)
+    assert.match(patchOf({ category: 'y'.repeat(41) }).error, /characters or fewer/)
+    assert.match(patchOf({ projects: Array(26).fill('a') }).error, /entries or fewer/)
+})
+
+test('a techstack patch clears a link with an empty string', () => {
+    assert.equal(patchOf({ link: '' }).values.link, null)
+})
+
+// ---------------------------------------------------------------------------
+// The body/route id safeguard on PATCH.
+// ---------------------------------------------------------------------------
+
+test('a techstack patch requires an id in the body', () => {
+    for (const body of [{ name: 'React' }, { id: undefined, name: 'React' }, { id: null }]) {
+        assert.match(validateTechstackPatch(body, PATCH_ID).error, /id is required/)
+    }
+})
+
+test('a techstack patch rejects an id that is not a string', () => {
+    for (const id of [1, true, ['x'], { id: 'x' }]) {
+        assert.match(validateTechstackPatch({ id, name: 'React' }, PATCH_ID).error, /id must be a string/)
+    }
+})
+
+test('a techstack patch rejects a body id that differs from the route id', () => {
+    const other = '01KT2XWJ9G63F5JVNXQFEECYJK'
+    const { error } = validateTechstackPatch({ id: other, name: 'React' }, PATCH_ID)
+    assert.match(error, /must match/)
+})
+
+test('the id comparison is exact, not case-folded', () => {
+    const { error } = validateTechstackPatch(
+        { id: PATCH_ID.toLowerCase(), name: 'React' },
+        PATCH_ID
+    )
+    assert.match(error, /must match/)
+})
+
+test('a matching id is accepted but never becomes a writable value', () => {
+    const { values, error } = validateTechstackPatch({ id: PATCH_ID, name: 'React' }, PATCH_ID)
+    assert.equal(error, undefined)
+    assert.deepEqual(values, { name: 'React' })
+    assert.ok(!('id' in values))
+})
+
+test('an id on its own is not enough to patch', () => {
+    assert.match(validateTechstackPatch({ id: PATCH_ID }, PATCH_ID).error, /writ(e)?able fields/i)
+})
+
+test('a techstack patch rejects a body that is not a JSON object', () => {
+    for (const body of [null, 'string', 42, ['array']]) {
+        assert.match(validateTechstackPatch(body, PATCH_ID).error, /must be a JSON object/)
     }
 })

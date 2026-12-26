@@ -350,8 +350,21 @@ export function validateTechstackCreate(body) {
     return result
 }
 
-export function validateTechstackPatch(body) {
-    const result = collectValidatedFields(body, TECHSTACK_FIELDS, [])
+ // Validate a techstack patch against the id in the route.
+ // The body must carry an `id`, and it must be the same one the route names.
+export function validateTechstackPatch(body, routeId) {
+    if (body === null || typeof body !== "object" || Array.isArray(body)) {
+        return { error: "request body must be a JSON object" }
+    }
+
+    const { id, ...fields } = body
+    if (id === undefined || id === null) return { error: "id is required" }
+    if (typeof id !== "string") return { error: "id must be a string" }
+    if (id.trim() !== routeId) {
+        return { error: "id in the body must match the id in the route" }
+    }
+
+    const result = collectValidatedFields(fields, TECHSTACK_FIELDS, [])
     if (result.error) return result
     if (Object.keys(result.values).length === 0) {
         return { error: "No writeable fields provided" }

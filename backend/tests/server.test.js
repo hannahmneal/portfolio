@@ -100,6 +100,7 @@ for (const [method, path] of [
     ['patch', `${BASE}/profile`],
     ['patch', `${BASE}/site`],
     ['post', `${BASE}/techstack`],
+    ['patch', `${BASE}/techstack/01KT2XWJ9G63F5JVNXQFEECYJJ`],
 ]) {
     test(`a read-scoped key cannot ${method.toUpperCase()} ${path}`, async () => {
         const res = await request(app)[method](path)
@@ -320,4 +321,46 @@ test('GET techstack is reachable with a read-scoped key', async () => {
     assert.notEqual(res.status, 401)
     assert.notEqual(res.status, 403)
     assert.notEqual(res.status, 404)
+})
+
+test('PATCH techstack rejects an empty body', async () => {
+    const res = await asWriter('patch', `${BASE}/techstack/abc`).send({ id: 'abc' })
+    assert.equal(res.status, 400)
+    assert.match(res.body.error, /writ(e)?able fields/i)
+})
+
+test('PATCH techstack rejects fields that are not writable', async () => {
+    const res = await asWriter('patch', `${BASE}/techstack/abc`)
+        .send({ id: 'abc', name: 'ReactJS', datetime_updated: '2099-01-01' })
+    assert.equal(res.status, 400)
+    assert.match(res.body.error, /unknown field/)
+})
+
+test('PATCH techstack rejects a javascript: link', async () => {
+    const res = await asWriter('patch', `${BASE}/techstack/abc`)
+        // eslint-disable-next-line no-script-url
+        .send({ id: 'abc', link: 'javascript:alert(1)' })
+    assert.equal(res.status, 400)
+    assert.match(res.body.error, /http\(s\) URL/)
+})
+
+test('PATCH techstack/:id is routed, not swallowed by the 404 handler', async () => {
+    const res = await asWriter('patch', `${BASE}/techstack/01KT2XWJ9G63F5JVNXQFEECYJJ`)
+        .send({ id: '01KT2XWJ9G63F5JVNXQFEECYJJ', nope: 'x' })
+    assert.equal(res.status, 400)
+    assert.match(res.body.error, /unknown field/)
+})
+
+test('PATCH techstack requires an id in the body', async () => {
+    const res = await asWriter('patch', `${BASE}/techstack/01KT2XWJ9G63F5JVNXQFEECYJJ`)
+        .send({ category: 'FRONTEND' })
+    assert.equal(res.status, 400)
+    assert.match(res.body.error, /id is required/)
+})
+
+test('PATCH techstack refuses a body id that differs from the route id', async () => {
+    const res = await asWriter('patch', `${BASE}/techstack/01KT2XWJ9G63F5JVNXQFEECYJJ`)
+        .send({ id: '01KT2XWJ9G63F5JVNXQFEECYJK', category: 'FRONTEND' })
+    assert.equal(res.status, 400)
+    assert.match(res.body.error, /must match/)
 })

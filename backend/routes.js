@@ -11,7 +11,7 @@ import { listProjects, createProject, updateProject } from "./controllers/projec
 import { getProfile, patchProfile } from "./controllers/profile.js"
 import { getSite, patchSite } from "./controllers/site.js"
 import { submitContact } from "./controllers/contact.js"
-import { getTechstack, postTechstackItem } from "./controllers/techstack.js"
+import { getTechstack, postTechstackItem, patchTechstackItem } from "./controllers/techstack.js"
 
 export function createApiRouter({ contactLimiter }) {
     const api = express.Router()
@@ -57,6 +57,7 @@ export function createApiRouter({ contactLimiter }) {
     // -----------------------------------------------------------------------
     api.get("/techstack", getTechstack)
     api.post("/techstack", postTechstackItem)
+    api.patch("/techstack/:id", patchTechstackItem)
 
     return api
 }
