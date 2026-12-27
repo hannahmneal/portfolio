@@ -10,6 +10,19 @@ writing commit messages like `feat: add contact form`, not by editing here.
 The version in `version.txt`, `frontend/package.json` and
 `backend/package.json` is kept in sync with the most recent release tag.
 
+## [0.8.1](https://github.com/hannahmneal/portfolio/compare/v0.8.0...v0.8.1) (2026-12-27)
+
+
+### Dependencies
+
+* **backend:** bump express-rate-limit from 8.7.5 to 8.7.6 in /backend in the minor-and-patch group across 1 directory ([#149](https://github.com/hannahmneal/portfolio/issues/149)) ([8b4cc4b](https://github.com/hannahmneal/portfolio/commit/8b4cc4b1d048f0a8207e7375d17456057da988c8))
+* **backend:** bump helmet from 8.3.0 to 9.0.0 in /backend ([#150](https://github.com/hannahmneal/portfolio/issues/150)) ([a64cc17](https://github.com/hannahmneal/portfolio/commit/a64cc175d3b31e84c08048d52519e5388785b139))
+* **backend:** bump minimatch from 11.0.7 to 11.0.10 in /backend ([#127](https://github.com/hannahmneal/portfolio/issues/127)) ([c5d6893](https://github.com/hannahmneal/portfolio/commit/c5d6893d78dd7d09e8d866ab092348c6fae15f3e))
+* **frontend:** bump cross-spawn from 7.0.6 to 7.1.2 in /frontend ([#129](https://github.com/hannahmneal/portfolio/issues/129)) ([4b4a1f8](https://github.com/hannahmneal/portfolio/commit/4b4a1f80bd542e5a2127debd07f44107f5c87b25))
+* **frontend:** bump minimatch from 11.0.9 to 11.0.10 in /frontend ([#128](https://github.com/hannahmneal/portfolio/issues/128)) ([2f6cbf2](https://github.com/hannahmneal/portfolio/commit/2f6cbf21e6df3fb0e64bc58b8e9e88d86533cb89))
+* **terraform:** bump cloudflare/cloudflare from 5.29.0 to 5.30.0 in /terraform ([#135](https://github.com/hannahmneal/portfolio/issues/135)) ([04e2b27](https://github.com/hannahmneal/portfolio/commit/04e2b27ba179c613f0425ba55cca0f0af4d21e5c))
+* **terraform:** bump render-oss/render from 1.9.1 to 1.9.2 in /terraform ([#136](https://github.com/hannahmneal/portfolio/issues/136)) ([e5e84dd](https://github.com/hannahmneal/portfolio/commit/e5e84ddb0ee6af7cdb9883e46ac2761813f35c1b))
+
 ## [0.8.0](https://github.com/hannahmneal/portfolio/compare/v0.7.1...v0.8.0) (2026-12-26)
 
 
