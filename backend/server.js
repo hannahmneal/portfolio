@@ -16,6 +16,8 @@ import helmet from "helmet"
 import rateLimit, { ipKeyGenerator, MemoryStore } from "express-rate-limit"
 import { requireApiKey } from "./middleware/auth.js"
 import { createApiRouter } from "./routes.js"
+import { clientKey } from "./clientKey.js"
+import { MAX_PDF_BYTES } from "./models/resume.js"
 
 const app = express()
 const PORT = process.env.PORT ?? 3001
@@ -35,15 +37,12 @@ app.use(helmet({
 }))
 
 // Cap body size: these endpoints take small JSON objects, and an unbounded
-// parser can tie up a free-tier instance.
+// parser can tie up a free-tier instance. This parser only touches requests
+// that declare application/json, so the resume upload's raw PDF body passes
+// straight through it to the parser mounted on that one route below.
 app.use(express.json({ limit: "16kb" }))
 
 // NOTE: there is deliberately no CORS middleware. If an endpoint ever has to be browser-reachable directly, add CORS to that route alone.
-
-// Cloudflare's IP, not the visitor's, is what Render sees as the socket peer;
-// with `trust proxy` the visitor is req.ip. Normalise it so IPv6 callers are
-// bucketed by subnet rather than by a single rotating address.
-const clientKey = (req) => ipKeyGenerator(req.ip ?? "unknown", 56)
 
 const limiter = (windowMs, limit, extra = {}) => rateLimit({
     windowMs,
@@ -131,7 +130,20 @@ app.use(authAttemptLimiter, requireApiKey())
 // value, and the suite was already four requests into that budget.
 const contactLimiter = limiter(60 * 60_000, Number(process.env.CONTACT_RATE_LIMIT_MAX ?? 5))
 
-app.use("/portfolio", createApiRouter({ contactLimiter }))
+// The resume download has a per-day ledger in the database which has the real
+// cap. This limiter is the cheap one in front of it: it stops a burst at the edge
+// of the process, so hitting the endpoint a thousand times a minute costs a
+// counter in memory instead of a thousand UPSERTs on a free-tier database. It 
+// is set above the daily cap on purpose — exceeding the day's allowance should
+// produce the ledger's explanatory 429, not this one's "Too many requests".
+const downloadLimiter = limiter(60 * 60_000, Number(process.env.RESUME_DOWNLOAD_BURST_MAX ?? 20))
+
+// `type` is matched strictly: a request that does not declare application/pdf
+// leaves req.body unparsed, and the controller answers 400 rather than storing
+// whatever arrived.
+const pdfBody = express.raw({ type: "application/pdf", limit: MAX_PDF_BYTES })
+
+app.use("/portfolio", createApiRouter({ contactLimiter, downloadLimiter, pdfBody }))
 
 // Unknown paths. Unauthenticated callers never reach this. A key 
 // holder (including the Pages Function proxy) gets a 404, which 

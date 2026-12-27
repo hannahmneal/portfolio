@@ -39,7 +39,12 @@ function sourceFiles(dir = ROOT) {
 const FILES = sourceFiles()
 
 // Captures the identifier after a clause that introduces a table.
-const TABLE_REF = /\b(?:FROM|INTO|JOIN|UPDATE)\s+([A-Za-z_$][\w.${}]*)/g
+//
+// `UPDATE` is followed by a negative lookahead for `SET`, because
+// `INSERT ... ON CONFLICT DO UPDATE SET` names no table at all — the target is
+// the one the INSERT already named. Without the lookahead this reads "SET" as
+// an unqualified table and fails every upsert in the codebase.
+const TABLE_REF = /\b(?:FROM|INTO|JOIN|UPDATE(?!\s+SET\b))\s+([A-Za-z_$][\w.${}]*)/g
 
 // The two ways a model names its table: a `const TABLE = "..."` module
 // constant, and a `table: "..."` key in a crud.js factory call. Both are

@@ -222,18 +222,85 @@ test('PATCH profile rejects the server-owned timestamp', async () => {
     assert.match(res.body.error, /unknown field/)
 })
 
-test('PATCH profile rejects a javascript: resume url', async () => {
+// This used to be aimed at resume.pdfDownloadUrl. Migration 008 moved the PDF
+// into the database and removed that field, but the risk it guarded is
+// unchanged: contact links are the remaining caller-supplied URLs that the
+// public site renders as anchors, so a stored javascript: URL would be XSS
+// against every visitor.
+test('PATCH profile rejects a javascript: URL on a contact link', async () => {
     const res = await asWriter('patch', `${BASE}/profile`)
         // eslint-disable-next-line no-script-url
-        .send({ resume: { pdfDownloadUrl: 'javascript:alert(1)' } })
+        .send({ contact: { links: [{ label: 'x', url: 'javascript:alert(1)' }] } })
     assert.equal(res.status, 400)
     assert.match(res.body.error, /http\(s\) URL/)
+})
+
+test('the resume PDF URL fields are no longer writable on profile', async () => {
+    const res = await asWriter('patch', `${BASE}/profile`)
+        .send({ resume: { pdfUrl: 'https://x.test/r.pdf' } })
+    assert.equal(res.status, 400)
+    assert.match(res.body.error, /unknown field\(s\) in resume/)
+})
+
+test('about is a writable profile field', async () => {
+    // Reaches the database, so this asserts only that validation let it past:
+    // a 400 would mean the field was rejected, which is what is being guarded.
+    const res = await asWriter('patch', `${BASE}/profile`).send({ about: 'x' })
+    assert.notEqual(res.status, 400)
 })
 
 test('PATCH profile rejects a bad nested key before touching the database', async () => {
     const res = await asWriter('patch', `${BASE}/profile`).send({ contact: { linkz: [] } })
     assert.equal(res.status, 400)
     assert.match(res.body.error, /unknown field\(s\) in contact/)
+})
+
+// ---------------------------------------------------------------------------
+// /resume (issue #148). As above, these stop before any query runs: the upload
+// is rejected on the body's own bytes and the scope check answers before the
+// handler is reached, so none of them need a database.
+// ---------------------------------------------------------------------------
+
+test('the resume download is reachable with a read-scoped key', async () => {
+    const res = await request(app)
+        .get(`${BASE}/resume/download`)
+        .set('Authorization', `Bearer ${READ_KEY}`)
+    // The Pages proxy holds a read key and this is the route it forwards, so a
+    // 403 here would mean the public site cannot serve the resume at all.
+    assert.notEqual(res.status, 403)
+    assert.notEqual(res.status, 401)
+})
+
+test('a read-scoped key cannot upload or delete the resume', async () => {
+    for (const method of ['post', 'delete']) {
+        const res = await request(app)[method](`${BASE}/resume`)
+            .set('Authorization', `Bearer ${READ_KEY}`)
+        assert.equal(res.status, 403, `${method} should be write-scoped`)
+    }
+})
+
+test('an upload that is not a PDF is refused on its bytes, not its header', async () => {
+    const res = await asWriter('post', `${BASE}/resume`)
+        .set('Content-Type', 'application/pdf')
+        .send(Buffer.alloc(2048, 0x41))  // 'A' repeated: right size, wrong magic
+    assert.equal(res.status, 400)
+    assert.match(res.body.error, /%PDF-/)
+})
+
+test('a truncated upload is refused before it replaces the stored resume', async () => {
+    const res = await asWriter('post', `${BASE}/resume`)
+        .set('Content-Type', 'application/pdf')
+        .send(Buffer.from('%PDF-1.7\n'))
+    assert.equal(res.status, 400)
+    assert.match(res.body.error, /too small/)
+})
+
+test('an upload that is not sent as application/pdf is refused', async () => {
+    // express.raw only parses the declared type, so req.body stays unparsed
+    // and the controller must not treat that as an empty-but-valid file.
+    const res = await asWriter('post', `${BASE}/resume`).send({ filename: 'resume.pdf' })
+    assert.equal(res.status, 400)
+    assert.match(res.body.error, /sent as application\/pdf/)
 })
 
 // ---------------------------------------------------------------------------

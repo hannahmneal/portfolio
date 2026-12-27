@@ -176,3 +176,44 @@ export async function getProfile() {
 
     return profile.data
 }
+
+/**
+ * Fetch the resume PDF and hand the browser a download.
+ *
+ * The API caps downloads at three per caller per day and 
+ * answers the fourth with a 429 and a JSON explanation.
+ */
+export async function downloadResume(filename = 'resume.pdf') {
+    let res
+    try {
+        res = await fetch(`${API_URL}/portfolio/resume/download`, {
+            signal: AbortSignal.timeout(30000),  // the API is on a free tier; a cold start is slow
+        })
+    } catch {
+        return { ok: false, message: 'The download could not be reached. Please try again in a moment.' }
+    }
+
+    if (res.status === 429) {
+        const body = await res.json().catch(() => ({}))
+        return { ok: false, message: body.error ?? 'Daily download limit reached.' }
+    }
+    if (res.status === 404) {
+        return { ok: false, message: 'There is no resume posted at the moment.' }
+    }
+    if (!res.ok) {
+        return { ok: false, message: 'The download failed. Please try again in a moment.' }
+    }
+
+    const blob = await res.blob()
+    const url = URL.createObjectURL(blob)
+    const anchor = document.createElement('a')
+    anchor.href = url
+    anchor.download = filename
+    document.body.appendChild(anchor)
+    anchor.click()
+    anchor.remove()
+    // Give the click a moment to be acted on first.
+    setTimeout(() => URL.revokeObjectURL(url), 60_000)
+
+    return { ok: true }
+}

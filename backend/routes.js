@@ -1,7 +1,7 @@
 // =============================================================================
 // The router is built by a function rather than exported ready-made because
-// the contact route needs its own rate limiter, and the limiters are
-// configured in server.js. Passing it in keeps every limit in one file and
+// some routes need their own rate limiter or body parser, and both are
+// configured in server.js. Passing them in keeps every limit in one file and
 // avoids routes.js and server.js importing each other.
 // =============================================================================
 
@@ -12,8 +12,9 @@ import { getProfile, patchProfile } from "./controllers/profile.js"
 import { getSite, patchSite } from "./controllers/site.js"
 import { submitContact } from "./controllers/contact.js"
 import { getTechstack, postTechstackItem, patchTechstackItem, deleteTechstackItem } from "./controllers/techstack.js"
+import { getResume, uploadResume, deleteResume, downloadResume } from "./controllers/resume.js"
 
-export function createApiRouter({ contactLimiter }) {
+export function createApiRouter({ contactLimiter, downloadLimiter, pdfBody }) {
     const api = express.Router()
 
     // -----------------------------------------------------------------------
@@ -53,7 +54,17 @@ export function createApiRouter({ contactLimiter }) {
     api.post("/contact", contactLimiter, submitContact)
 
     // -----------------------------------------------------------------------
-    // Techstack - read all items in the techstack table
+    // 📄 Resume (issue #148).
+    // -----------------------------------------------------------------------
+    api.get("/resume/download", downloadLimiter, downloadResume)
+    api.get("/resume", getResume)
+
+    // Write-scoped key only.
+    api.post("/resume", pdfBody, uploadResume)
+    api.delete("/resume", deleteResume)
+
+    // -----------------------------------------------------------------------
+    // 🧰 Techstack — read all items in the techstack table
     // -----------------------------------------------------------------------
     api.get("/techstack", getTechstack)
     api.post("/techstack", postTechstackItem)

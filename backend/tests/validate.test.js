@@ -149,20 +149,26 @@ test('a typo inside a nested object is an error, not a silently dropped key', ()
     )
 })
 
-test('resume validates its own field types and URLs', () => {
+test('resume validates its own field types', () => {
     assert.deepEqual(
-        validateProfilePatch({
-            resume: { viewAsText: true, pdfUrl: 'https://x.test/r.pdf', text: ' hi ' },
-        }).values.resume,
-        { pdfUrl: 'https://x.test/r.pdf', text: 'hi', viewAsText: true }
+        validateProfilePatch({ resume: { viewAsText: true, text: ' hi ' } }).values.resume,
+        { text: 'hi', viewAsText: true }
     )
     assert.match(validateProfilePatch({ resume: { viewAsText: 'yes' } }).error, /must be a boolean/)
-    // eslint-disable-next-line no-script-url
-    assert.match(
-        validateProfilePatch({ resume: { pdfUrl: 'javascript:alert(1)' } }).error,
-        /http\(s\) URL/
-    )
     assert.match(validateProfilePatch({ resume: [] }).error, /must be an object/)
+})
+
+// Migration 008 moved the PDF into portfolio.resume_file, so the only route to
+// it is one this API serves. A writable URL beside it would be a second answer
+// to "where is the resume", free to disagree with the first — and, being a URL
+// rendered as a link on a public page, free to be a javascript: payload too.
+test('the resume PDF URL fields are gone and are rejected, not ignored', () => {
+    for (const field of ['pdfUrl', 'pdfDownloadUrl']) {
+        assert.match(
+            validateProfilePatch({ resume: { [field]: 'https://x.test/r.pdf' } }).error,
+            new RegExp(`unknown field\\(s\\) in resume: ${field}`)
+        )
+    }
 })
 
 test('contact links are labelled, http(s)-only and capped', () => {
@@ -170,7 +176,12 @@ test('contact links are labelled, http(s)-only and capped', () => {
         validateProfilePatch({
             contact: { email: 'a@b.co', links: [{ label: 'GitHub', url: 'https://gh.test/h' }] },
         }).values.contact,
-        { email: 'a@b.co', links: [{ label: 'GitHub', url: 'https://gh.test/h' }] }
+        {
+            email: 'a@b.co',
+            // A link with no `display` is one you meant to publish: the flag
+            // exists to take a link down, not to put one up.
+            links: [{ label: 'GitHub', url: 'https://gh.test/h', icon: null, display: true }],
+        }
     )
     // A stored javascript: URL would render as a link on the public site.
     assert.match(
