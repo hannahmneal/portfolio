@@ -3,6 +3,7 @@ import { Routes, Route } from 'react-router'
 import Banner from './components/Banner'
 import Nav from './components/Nav'
 import Footer from './components/Footer'
+import WakingNotice from './components/WakingNotice'
 import Home from './pages/Home'
 import About from './pages/About'
 import Work from './pages/Work'
@@ -28,6 +29,9 @@ export default function App() {
         <Route path="*" element={<NotFound />} />
       </Routes>
       <Footer />
+      {/* Fixed to the viewport, so it belongs to the whole app rather than
+          to any one route. Renders nothing until a read goes slow. */}
+      <WakingNotice />
     </Box>
   )
 }

@@ -33,6 +33,70 @@ const MAX_HONOURED_RETRY_AFTER_MS = 30000
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
+// -----------------------------------------------------------------------
+// "Is the API awake?" — a two-state store the UI can subscribe to.
+//
+// A read is called slow once it has either waited past SLOW_AFTER_MS or come
+// back with a retryable failure. The threshold is what keeps the notice off
+// the screen on an ordinary visit: a warm API answers in well under it, so
+// nothing flashes up and away again.
+//
+// Deliberately a plain Set and a module-level count rather than a context:
+// four components call these endpoints independently, and the notice has to
+// reflect all of them at once without any of them knowing about the others.
+// -----------------------------------------------------------------------
+const SLOW_AFTER_MS = 2500
+
+const statusListeners = new Set()
+let slowReadsInFlight = 0
+let apiStatus = "idle"
+
+/** "waking" while at least one read is taking its time, otherwise "idle". */
+export function getApiStatus() {
+    return apiStatus
+}
+
+/** Subscribe to status changes. Returns the unsubscribe function. */
+export function subscribeToApiStatus(listener) {
+    statusListeners.add(listener)
+    return () => statusListeners.delete(listener)
+}
+
+function publishStatus() {
+    const next = slowReadsInFlight > 0 ? "waking" : "idle"
+    if (next === apiStatus) return
+    apiStatus = next
+    for (const listener of statusListeners) listener(apiStatus)
+}
+
+/**
+ * Count one read as slow at most once, and make sure it is counted back down
+ * however the read ends. The returned `done` is safe to call twice.
+ */
+function trackSlowRead() {
+    let counted = false
+
+    const markSlow = () => {
+        if (counted) return
+        counted = true
+        slowReadsInFlight++
+        publishStatus()
+    }
+
+    const timer = setTimeout(markSlow, SLOW_AFTER_MS)
+
+    return {
+        markSlow,
+        done: () => {
+            clearTimeout(timer)
+            if (!counted) return
+            counted = false
+            slowReadsInFlight--
+            publishStatus()
+        },
+    }
+}
+
 /**
  * How long to wait before the next attempt, or null to stop retrying.
  * A Retry-After from the server wins over the backoff schedule: it is the one
@@ -61,33 +125,44 @@ function retryDelay(res, attempt) {
  */
 async function getJson(path) {
     let lastError
+    const slow = trackSlowRead()
 
-    for (let attempt = 0; attempt <= RETRY_DELAYS_MS.length; attempt++) {
-        let res
-        try {
-            res = await fetch(`${API_URL}${path}`, {
-                signal: AbortSignal.timeout(ATTEMPT_TIMEOUT_MS),
-            })
-        } catch (err) {
-            // A timeout or a dropped connection: the same "not now" as a 502.
-            lastError = err
-            const backoff = RETRY_DELAYS_MS[attempt]
-            if (backoff === undefined) break
-            await sleep(backoff)
-            continue
+    try {
+        for (let attempt = 0; attempt <= RETRY_DELAYS_MS.length; attempt++) {
+            let res
+            try {
+                res = await fetch(`${API_URL}${path}`, {
+                    signal: AbortSignal.timeout(ATTEMPT_TIMEOUT_MS),
+                })
+            } catch (err) {
+                // A timeout or a dropped connection: the same "not now" as a 502.
+                lastError = err
+                const backoff = RETRY_DELAYS_MS[attempt]
+                if (backoff === undefined) break
+                // No waiting out the threshold: a failure already answers the
+                // question the notice asks.
+                slow.markSlow()
+                await sleep(backoff)
+                continue
+            }
+
+            if (res.ok) return res.json()
+
+            lastError = new Error(`HTTP ${res.status}`)
+            if (!RETRYABLE_STATUS.has(res.status)) break
+
+            const delay = retryDelay(res, attempt)
+            if (delay === null) break
+            slow.markSlow()
+            await sleep(delay)
         }
 
-        if (res.ok) return res.json()
-
-        lastError = new Error(`HTTP ${res.status}`)
-        if (!RETRYABLE_STATUS.has(res.status)) break
-
-        const delay = retryDelay(res, attempt)
-        if (delay === null) break
-        await sleep(delay)
+        throw lastError
+    } finally {
+        // Every exit runs through here, including the throw: a read that is
+        // over must never leave the notice on the screen.
+        slow.done()
     }
-
-    throw lastError
 }
 
 export async function getSite() {
