@@ -147,6 +147,45 @@ describe('WakingNotice', () => {
         await act(async () => { release(ok({ data: {} })); await call })
     })
 
+    // The notice covers the page rather than sitting beside it, so these two
+    // are load-bearing: a visitor must not be able to click a link they can
+    // no longer read.
+    test('it covers the viewport and centres itself in it', async () => {
+        const { fetchMock, release } = deferredFetch()
+        vi.stubGlobal('fetch', fetchMock)
+        mount()
+
+        const call = getSite()
+        await act(async () => { await vi.advanceTimersByTimeAsync(2500) })
+
+        const style = getComputedStyle(notice())
+        expect(style.position).toBe('fixed')
+        expect(style.alignItems).toBe('center')
+        expect(style.justifyContent).toBe('center')
+        // Not `pointerEvents: none`: the layer takes the clicks.
+        expect(style.pointerEvents).not.toBe('none')
+
+        await act(async () => { release(ok({ data: {} })); await call })
+    })
+
+    test('the glass is its own layer, so the blur never reaches the notice', async () => {
+        const { fetchMock, release } = deferredFetch()
+        vi.stubGlobal('fetch', fetchMock)
+        mount()
+
+        const call = getSite()
+        await act(async () => { await vi.advanceTimersByTimeAsync(2500) })
+
+        const glass = screen.getByTestId('waking-glass')
+        const style = getComputedStyle(glass)
+        expect(style.backdropFilter || style.webkitBackdropFilter).toContain('blur')
+        // A backdrop-filter on the wrapper would blur the dialog along with
+        // the page, so the glass has to be a sibling of it and not a parent.
+        expect(glass.contains(screen.getByText(/waking the server up/i))).toBe(false)
+
+        await act(async () => { release(ok({ data: {} })); await call })
+    })
+
     test('a subscriber is dropped when the notice unmounts', async () => {
         vi.stubGlobal('fetch', vi.fn(async () => ok({ data: {} })))
         const { unmount } = mount()
