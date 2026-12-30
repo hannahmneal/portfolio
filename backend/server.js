@@ -13,7 +13,7 @@
 
 import express from "express"
 import helmet from "helmet"
-import rateLimit, { ipKeyGenerator } from "express-rate-limit"
+import rateLimit, { ipKeyGenerator, MemoryStore } from "express-rate-limit"
 import { requireApiKey } from "./middleware/auth.js"
 import { createApiRouter } from "./routes.js"
 
@@ -68,10 +68,51 @@ app.use(limiter(60_000, Number(process.env.RATE_LIMIT_MAX ?? 120)))
 //
 // Both options are required together: `requestWasSuccessful` redefines
 // what "successful" means, and `skipSuccessfulRequests` acts on it.
-const authAttemptLimiter = limiter(15 * 60_000, 20, {
-    skipSuccessfulRequests: true,
-    requestWasSuccessful: (_req, res) => res.statusCode !== 401 && res.statusCode !== 403,
-})
+//
+// THE ABANDONED-REQUEST HOLE: express-rate-limit counts a hit on the way in
+// and gives it back afterwards, but with `skipSuccessfulRequests` alone it
+// only listens for the response's "finish" event. A request whose connection
+// dies before any response is written never finishes, so it keeps its hit for
+// the whole window. That is every request that piles up while Render
+// cold-starts this free-tier instance after a deploy, each one dropped by the
+// Pages proxy's timeout: twenty of them and a visitor gets 429 on /profile and
+// /site with a warm API and a valid key.
+//
+// `skipFailedRequests` is NOT the fix, however much its name suggests it: it
+// shares this `requestWasSuccessful`, so it would refund the 401s and 403s
+// that are the only thing this limiter is meant to count. Instead the store is
+// held here and `refundAbandonedAttempt` below adds the one missing listener.
+//
+// Exported as a factory so the tests can build one with a small budget and
+// prove the counting rules, rather than restating the options and testing
+// their own copy.
+export const createAuthAttemptLimiter = (limit = 20) => {
+    const store = new MemoryStore()
+
+    const middleware = limiter(15 * 60_000, limit, {
+        store,
+        skipSuccessfulRequests: true,
+        requestWasSuccessful: (_req, res) => res.statusCode !== 401 && res.statusCode !== 403,
+    })
+
+    // Hand the hit back when the connection died before a response was
+    // written. "close" always fires; `writableEnded` is what tells the two
+    // endings apart, and it is true for any response that was actually sent,
+    // including the limiter's own 429.
+    const refundAbandonedAttempt = (req, res, next) => {
+        res.once("close", () => {
+            if (res.writableEnded) return
+            Promise.resolve(store.decrement(clientKey(req))).catch((err) => {
+                console.error("Failed to refund an abandoned auth attempt:", err)
+            })
+        })
+        next()
+    }
+
+    return [refundAbandonedAttempt, middleware]
+}
+
+const authAttemptLimiter = createAuthAttemptLimiter()
 
 // ---------------------------------------------------------------------------
 app.get("/health", (_req, res) => {
