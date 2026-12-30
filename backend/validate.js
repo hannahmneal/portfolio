@@ -18,12 +18,14 @@ const MAX_CHARS = {
     tagline: 300,
     greeting: 200,
     summary: 5000,
+    about: 20_000,
     status: 100,
     cheek: 200,
     resumeText: 10_000,
-    pdfUrl: 2048,
-    pdfDownloadUrl: 2048,
     linkLabel: 40,
+    linkIcon: 40,
+    emailSubject: 120,
+    emailBody: 600,
     // techstack
     link: 2048,
     category: 40,
@@ -159,20 +161,23 @@ function nestedObject(value, field, fields) {
 }
 
 const RESUME_FIELDS = {
-    // Two separate URLs on purpose: one the browser opens inline and
-    // one that forces a download can be different objects in storage.
-    pdfUrl: (v) => httpUrl(v, "pdfUrl"),
-    pdfDownloadUrl: (v) => httpUrl(v, "pdfDownloadUrl"),
     text: (v) => textField(v, "resumeText"),
     viewAsText: (v) => booleanField(v, "viewAsText"),
 }
+
+// A link's own fields. `icon` names a glyph the site already ships (the
+// frontend maps the name; an unknown one renders no icon rather than breaking
+// the row). `display` is the soft delete issue #148 asks for: false keeps the
+// link in the data and off the page, so hiding LinkedIn for a week does not
+// mean retyping the URL afterwards.
+const LINK_KEYS = new Set(["label", "url", "icon", "display"])
 
 function contactLink(value, index) {
     const where = `contact.links[${index}]`
     if (value === null || typeof value !== "object" || Array.isArray(value)) {
         return { error: `${where} must be an object` }
     }
-    const unknown = Object.keys(value).filter((k) => k !== "label" && k !== "url")
+    const unknown = Object.keys(value).filter((k) => !LINK_KEYS.has(k))
     if (unknown.length > 0) {
         return { error: `unknown field(s) in ${where}: ${unknown.join(", ")}` }
     }
@@ -181,7 +186,20 @@ function contactLink(value, index) {
     const url = httpUrl(value.url, "url")
     if (url.error) return { error: `${where}: ${url.error}` }
     if (url.skip || url.value === null) return { error: `${where}: url is required` }
-    return { value: { label: label.value, url: url.value } }
+
+    const icon = textField(value.icon, "linkIcon")
+    if (icon.error) return { error: `${where}: ${icon.error}` }
+    const display = booleanField(value.display, "display")
+    if (display.error) return { error: `${where}: ${display.error}` }
+
+    return {
+        value: {
+            label: label.value,
+            url: url.value,
+            icon: icon.skip ? null : icon.value,
+            display: display.skip ? true : display.value,
+        },
+    }
 }
 
 function contactLinks(value) {
@@ -209,6 +227,8 @@ const CONTACT_FIELDS = {
         if (!EMAIL.test(t.value)) return { error: "email must be a valid address" }
         return { value: t.value }
     },
+    emailSubject: (v) => textField(v, "emailSubject"),
+    emailBody: (v) => textField(v, "emailBody"),
     links: contactLinks,
 }
 
@@ -223,6 +243,7 @@ const PROFILE_FIELDS = {
     tagline: (v) => textField(v, "tagline"),
     greeting: (v) => textField(v, "greeting"),
     summary: (v) => textField(v, "summary"),
+    about: (v) => textField(v, "about"),
     resume: (v) => nestedObject(v, "resume", RESUME_FIELDS),
     contact: (v) => nestedObject(v, "contact", CONTACT_FIELDS),
 }

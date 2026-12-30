@@ -32,28 +32,17 @@
 // Locally, `wrangler pages dev` reads these from frontend/.dev.vars.
 // =============================================================================
 
-// Method+path allowlist. Keys are paths below /api/ (matched exactly, so
-// "portfolio/projects" and "projects" are different routes); values are the
-// methods the public may use.
-//
-// Only routes that exist on the API are listed. An entry for a route that
-// hasn't been built yet is public surface bought for nothing — add
-// "portfolio/now", "portfolio/techstack" and
-// "portfolio/guestbook" here as each one ships, not in advance.
-//
-// Deliberately absent: POST/PATCH on portfolio/projects and other content routes 
-// (these edit the site — run them against the API directly with a write-scoped key),
-// DELETE, and portfolio/users.
-//
-// Adding a line here publishes that endpoint, and its response bodies, to
-// anyone on the internet. The key this function holds is read-scoped, so the
-// API refuses writes regardless.
+// Method+path allowlist
 const ALLOWED = {
     "portfolio/projects": ["GET"],
     "portfolio/profile": ["GET"],
     "portfolio/site": ["GET"],
     "portfolio/contact": ["POST"],
+    "portfolio/resume/download": ["GET"],
 }
+
+// Routes whose response is a file, not JSON
+const BINARY_ROUTES = new Set(["portfolio/resume/download"])
 
 // Anonymous writes carry a body; cap it here so junk never reaches the API.
 const MAX_BODY_BYTES = 8 * 1024
@@ -74,6 +63,35 @@ function json(status, body, extraHeaders = {}) {
             ...extraHeaders,
         },
     })
+}
+
+// Forward a file response as it arrived.
+const PASS_THROUGH_HEADERS = [
+    "content-type",
+    "content-length",
+    "content-disposition",
+    "etag",
+    "cache-control",
+]
+
+function passThrough(upstream) {
+    const headers = new Headers({
+        "x-content-type-options": "nosniff",
+        "referrer-policy": "no-referrer",
+        // A resume is a person's contact details in a box. Keep it out of
+        // search indexes and out of the crawlers that honour this header.
+        "x-robots-tag": "noindex, nofollow, noarchive, noai, noimageai",
+    })
+    for (const name of PASS_THROUGH_HEADERS) {
+        const value = upstream.headers.get(name)
+        if (value) headers.set(name, value)
+    }
+    // No cache-control from upstream means do not cache it: a download counted
+    // against a daily allowance must not be served again from an edge cache
+    // that the counter never sees.
+    if (!headers.has("cache-control")) headers.set("cache-control", "no-store")
+
+    return new Response(upstream.body, { status: upstream.status, headers })
 }
 
 export async function onRequest(context) {
@@ -123,9 +141,19 @@ export async function onRequest(context) {
     // client's headers: nothing the visitor sends should be able to influence
     // how the API authenticates or caches this call.
     const upstreamUrl = `${baseUrl.replace(/\/+$/, "")}/${route}`
+    const isBinary = BINARY_ROUTES.has(route)
     const headers = {
         authorization: `Bearer ${apiKey}`,
-        accept: "application/json",
+        accept: isBinary ? "*/*" : "application/json",
+    }
+
+    // The one visitor header worth forwarding, and only on a file route: it
+    // lets the API answer 304 to a browser that already holds the resume. That
+    // matters beyond bandwidth here — the API checks the ETag before it counts
+    // the download, so a revalidation does not spend one of the three.
+    if (isBinary) {
+        const ifNoneMatch = request.headers.get("if-none-match")
+        if (ifNoneMatch) headers["if-none-match"] = ifNoneMatch
     }
     if (body !== undefined) headers["content-type"] = "application/json"
 
@@ -147,13 +175,15 @@ export async function onRequest(context) {
         return json(502, { error: "Upstream request failed" })
     }
 
-    const text = await upstream.text()
-
     // A 401 from upstream means our key is wrong or revoked.
     if (upstream.status === 401 || upstream.status === 403) {
         console.error(`API proxy rejected by API (${upstream.status}): check API_KEY`)
         return json(502, { error: "Upstream request failed" })
     }
+
+    if (isBinary) return passThrough(upstream)
+
+    const text = await upstream.text()
 
     // Reads are safe to cache briefly.
     const cacheControl = request.method === "GET" && upstream.ok
