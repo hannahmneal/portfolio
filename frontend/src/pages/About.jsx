@@ -59,8 +59,6 @@ export default function About() {
             ))
           ) : (
             // Shown while the fetch is in flight and if `about` is still empty.
-            // Honest about being unwritten rather than rendering placeholder
-            // copy that could reach production looking deliberate.
             <Box component="p" sx={{ color: theme.palette.text.secondary }}>
               Nothing here yet.
             </Box>

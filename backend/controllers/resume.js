@@ -47,7 +47,7 @@ export async function uploadResume(req, res) {
 
     const requested = typeof req.query.filename === "string" ? req.query.filename : ""
     const base = requested.replace(/[^A-Za-z0-9._-]/g, "").replace(/^\.+/, "").slice(0, 100)
-    const filename = base.toLowerCase().endsWith(".pdf") ? base : `${base || "resume"}.pdf`
+    const filename = base.toLowerCase().endsWith(".pdf") ? base : `${base || "HNeal Resume"}.pdf`
 
     try {
         const row = await resume.replaceFile({
